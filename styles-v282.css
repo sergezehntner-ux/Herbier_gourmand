@@ -519,3 +519,15 @@ nav button{grid-column:span 4!important;font-size:.78rem;padding-inline:2px}
 
 /* v3.0.95 : accompagnements visibles sous le plat principal */
 .hg-planned-side{display:block;font-size:.9em;font-weight:400;margin:.2rem 0 .1rem 1rem;color:#345b49;text-align:left}
+
+/* v3.1.1 — Généralités : champs lisibles, uniquement dans la vue recette. */
+#recipeViewContent .hg-recipe-view-general .recipe-meta-line,
+#recipeViewContent .hg-recipe-view-general .recipe-meta-tail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;width:100%;text-align:left;font-size:1.05rem;line-height:1.4;white-space:normal}
+#recipeViewContent .hg-recipe-view-general .recipe-meta-line span,
+#recipeViewContent .hg-recipe-view-general .recipe-meta-tail span{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;background:var(--p,#fffdf8);border:1px solid var(--line,#d8d0c1);border-radius:9px;padding:9px 12px;color:var(--ink,#24342b)}
+#recipeViewContent .hg-recipe-view-general .recipe-tag-meta-row{display:flex;flex-direction:column-reverse;align-items:stretch;gap:8px;margin-top:8px}
+#recipeViewContent .hg-recipe-view-general .recipe-tag-meta-row .badges{flex:0 0 auto;font-size:1rem}
+#recipeViewContent .hg-recipe-view-general .badges:empty{display:none}
+#recipeViewContent [data-recipe-view-panel="general"] .recipe-memory-block{font-size:1.05rem;line-height:1.45;overflow-wrap:anywhere}
+#recipeViewContent .hg-recipe-view-general .recipe-source{font-size:1rem;overflow-wrap:anywhere}
+@media(max-width:420px){#recipeViewContent .hg-recipe-view-general .recipe-meta-line,#recipeViewContent .hg-recipe-view-general .recipe-meta-tail{grid-template-columns:1fr;gap:5px}#recipeViewContent .hg-recipe-view-general .recipe-meta-line span,#recipeViewContent .hg-recipe-view-general .recipe-meta-tail span{padding:6px 9px}}

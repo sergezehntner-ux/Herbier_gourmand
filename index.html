@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#355e48">
   <title>Herbier Gourmand</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles-v282.css?v=3095">
+  <link rel="stylesheet" href="styles-v282.css?v=31001">
 
   <style>
     .recipe[data-recipe-open]{cursor:pointer}
@@ -318,7 +318,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
   </div>
 </div>
 <header>
-  <div class="brand"><img src="icon-hg-2970-192.png" alt="" class="brand-icon"><div><h1>Herbier Gourmand</h1><p>v3.1.0 · Éditeur commun des préparations</p></div></div>
+  <div class="brand"><img src="icon-hg-2970-192.png" alt="" class="brand-icon"><div><h1>Herbier Gourmand</h1><p>v3.1.1 · Éditeur commun des préparations</p></div></div>
   <div class="header-actions"><span id="lastDeviceAction" class="last-device-action"></span></div>
 </header>
 <nav>
@@ -544,7 +544,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="dialog-actions"><button type="button" id="hgEncyDelete" class="danger">Dissocier</button><button type="button" id="hgEncyDeletePermanent" class="danger">Supprimer</button><button type="button" id="hgEncyCancel">Annuler</button><button type="submit" class="primary">Enregistrer</button></div></form></dialog>
 </main>
 <button id="hgLibraryFloatingBack" type="button" class="primary" aria-label="Retour à la Bibliothèque">← Bibliothèque</button>
-<footer>Un compagnon pratique pour une semaine plus simple, curieuse et savoureuse. <span style="white-space:nowrap;opacity:.75">· v3.1.0</span></footer>
+<footer>Un compagnon pratique pour une semaine plus simple, curieuse et savoureuse. <span style="white-space:nowrap;opacity:.75">· v3.1.1</span></footer>
 <button id="recipeFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des recettes">🔍 Rechercher</button>
 <button id="restaurantFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des sorties">🔍 Rechercher</button>
 <button id="producerFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des producteurs">🔍 Rechercher</button>
@@ -576,7 +576,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="hg-recipe-tab-panel" id="hgRecipePanelSides" role="tabpanel" aria-labelledby="hgRecipeTabSides" hidden><div id="hgSidesContent"></div></div>
 <div class="dialog-actions"><button type="button" id="deleteRecipe" class="danger">Supprimer</button><button type="button" id="duplicateRecipe">Dupliquer</button><button type="submit" class="primary">Enregistrer</button></div></form></dialog>
 
-<dialog id="recipeIngredientEditor"><div class="dialog-head"><h2 id="recipeIngredientEditorTitle">Ajouter un ingrédient</h2><button type="button" id="recipeIngredientEditorClose">×</button></div><div class="hg-ing-editor"><label>Rechercher dans le Catalogue<input id="recipeIngredientSearch" type="search" autocomplete="off" placeholder="Commencer à taper un nom…"></label><div id="recipeIngredientMatches" class="hg-ing-matches"></div><div id="recipeIngredientSelected" class="muted">Choisis un article du Catalogue.</div><div class="hg-ing-numbers"><label>Quantité<input id="recipeIngredientQty" type="number" step="any" value="0"></label><label>Unité<input id="recipeIngredientUnit" type="text" placeholder="g, kg, u…"></label></div><div class="dialog-actions"><button type="button" id="recipeIngredientEditorCancel">Annuler</button><button type="button" class="primary" id="recipeIngredientEditorSave">Ajouter à la recette</button></div></div></dialog>
+<dialog id="recipeIngredientEditor"><div class="dialog-head"><h2 id="recipeIngredientEditorTitle">Ajouter un ingrédient</h2><button type="button" id="recipeIngredientEditorClose">×</button></div><div class="hg-ing-editor"><label>Rechercher dans le Catalogue<input id="recipeIngredientSearch" type="search" autocomplete="off" placeholder="Commencer à taper un nom…"></label><div id="recipeIngredientMatches" class="hg-ing-matches"></div><div id="recipeIngredientSelected" class="muted">Choisis un article du Catalogue.</div><div class="hg-ing-numbers"><label>Quantité<input id="recipeIngredientQty" type="number" step="any" value="0"></label><label>Unité<input id="recipeIngredientUnit" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="g, kg, u…"></label></div><div class="dialog-actions"><button type="button" id="recipeIngredientEditorCancel">Annuler</button><button type="button" class="primary" id="recipeIngredientEditorSave">Ajouter à la recette</button></div></div></dialog>
 <dialog id="recipeTableImportDialog"><form id="recipeTableImportForm" method="dialog"><div class="dialog-head"><h2>Importer les modifications du tableau</h2><button type="button" id="closeRecipeTableImport">×</button></div>
 <p>Herbier reconnaît chaque recette grâce à son identifiant interne et ne modifie que les colonnes prévues pour l’édition en tableau. Les ingrédients, la préparation, les photos et la mémoire culinaire restent intacts.</p>
 <div id="recipeTableImportSummary" class="notice subtle"></div>
@@ -664,7 +664,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="dialog-actions"><button id="catalogBulkCancel" type="button">Annuler</button><button id="catalogBulkApply" class="primary" type="button">Appliquer aux produits sélectionnés</button></div></dialog>
 <script src="frigo-catalog-data.js?v=2981140"></script>
 <script src="encyclopedia-adapter.js?v=3027"></script>
-<script src="app-v282.js?v=31000"></script>
+<script src="app-v282.js?v=31001"></script>
 <script src="media-v1.js?v=3081"></script>
 <script src="hg-accompagnements.js?v=3093"></script>
 <script id="hg-catalog-picker-v13">
