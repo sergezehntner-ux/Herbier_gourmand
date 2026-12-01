@@ -318,7 +318,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
   </div>
 </div>
 <header>
-  <div class="brand"><img src="icon-hg-2970-192.png" alt="" class="brand-icon"><div><h1>Herbier Gourmand</h1><p>v3.0.102 · Éditeur commun des préparations</p></div></div>
+  <div class="brand"><img src="icon-hg-2970-192.png" alt="" class="brand-icon"><div><h1>Herbier Gourmand</h1><p>v3.1.0 · Éditeur commun des préparations</p></div></div>
   <div class="header-actions"><span id="lastDeviceAction" class="last-device-action"></span></div>
 </header>
 <nav>
@@ -544,7 +544,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="dialog-actions"><button type="button" id="hgEncyDelete" class="danger">Dissocier</button><button type="button" id="hgEncyDeletePermanent" class="danger">Supprimer</button><button type="button" id="hgEncyCancel">Annuler</button><button type="submit" class="primary">Enregistrer</button></div></form></dialog>
 </main>
 <button id="hgLibraryFloatingBack" type="button" class="primary" aria-label="Retour à la Bibliothèque">← Bibliothèque</button>
-<footer>Un compagnon pratique pour une semaine plus simple, curieuse et savoureuse. <span style="white-space:nowrap;opacity:.75">· v3.0.102</span></footer>
+<footer>Un compagnon pratique pour une semaine plus simple, curieuse et savoureuse. <span style="white-space:nowrap;opacity:.75">· v3.1.0</span></footer>
 <button id="recipeFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des recettes">🔍 Rechercher</button>
 <button id="restaurantFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des sorties">🔍 Rechercher</button>
 <button id="producerFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des producteurs">🔍 Rechercher</button>
@@ -570,8 +570,8 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <label class="recipe-field-inline"><span>Période</span><select id="recipePeriod"><option value="indifferente">indifférente</option><option value="chaude">chaude</option><option value="froide">froide</option></select></label>
 </div></div>
 </div>
-<div class="hg-recipe-tab-panel" id="hgRecipePanelIngredients" role="tabpanel" aria-labelledby="hgRecipeTabIngredients" hidden><section class="hg-recipe-ingredients"><div class="hg-ingredient-heading"><strong>Ingrédients</strong><button type="button" class="primary" id="recipeIngredientAdd">+ Ajouter un ingrédient</button><button type="button" id="recipeIngredientHeading">+ Intertitre</button></div><div id="recipeIngredientRows" aria-live="polite"></div><textarea id="recipeIngredients" hidden aria-hidden="true"></textarea><div style="margin:.25rem 0 .6rem"><button type="button" id="recipeIngredientCheck">Vérifier les ingrédients</button><div id="recipeIngredientDiagnostic" hidden style="white-space:pre-line;margin-top:.4rem;font-size:.9em"></div></div></section></div>
-<div class="hg-recipe-tab-panel" id="hgRecipePanelPreparation" role="tabpanel" aria-labelledby="hgRecipeTabPreparation" hidden><label>Préparation <span class="muted">(une étape par ligne · une ligne finissant par « : » = intertitre)</span><textarea id="recipeSteps" rows="7"></textarea></label>
+<div class="hg-recipe-tab-panel" id="hgRecipePanelIngredients" role="tabpanel" aria-labelledby="hgRecipeTabIngredients" hidden><section class="hg-recipe-ingredients"><div class="hg-ingredient-heading"><strong>Ingrédients</strong><button type="button" class="primary" id="recipeIngredientAdd">+ Ajouter un ingrédient</button><button type="button" id="recipeIngredientHeading">+ Intertitre en fin</button></div><div id="recipeIngredientRows" aria-live="polite"></div><textarea id="recipeIngredients" hidden aria-hidden="true"></textarea><div style="margin:.25rem 0 .6rem"><button type="button" id="recipeIngredientCheck">Vérifier les ingrédients</button><div id="recipeIngredientDiagnostic" hidden style="white-space:pre-line;margin-top:.4rem;font-size:.9em"></div></div></section></div>
+<div class="hg-recipe-tab-panel" id="hgRecipePanelPreparation" role="tabpanel" aria-labelledby="hgRecipeTabPreparation" hidden><label>Préparation <span class="muted">(une étape par ligne · une ligne finissant par « : » = intertitre)</span><textarea id="recipeSteps" rows="7"></textarea></label><button type="button" id="recipeStepHeading">+ Intertitre</button> <span class="muted">Place le curseur sur la ligne avant laquelle insérer le titre.</span>
 </div>
 <div class="hg-recipe-tab-panel" id="hgRecipePanelSides" role="tabpanel" aria-labelledby="hgRecipeTabSides" hidden><div id="hgSidesContent"></div></div>
 <div class="dialog-actions"><button type="button" id="deleteRecipe" class="danger">Supprimer</button><button type="button" id="duplicateRecipe">Dupliquer</button><button type="submit" class="primary">Enregistrer</button></div></form></dialog>
@@ -664,7 +664,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="dialog-actions"><button id="catalogBulkCancel" type="button">Annuler</button><button id="catalogBulkApply" class="primary" type="button">Appliquer aux produits sélectionnés</button></div></dialog>
 <script src="frigo-catalog-data.js?v=2981140"></script>
 <script src="encyclopedia-adapter.js?v=3027"></script>
-<script src="app-v282.js?v=3102"></script>
+<script src="app-v282.js?v=31000"></script>
 <script src="media-v1.js?v=3081"></script>
 <script src="hg-accompagnements.js?v=3093"></script>
 <script id="hg-catalog-picker-v13">

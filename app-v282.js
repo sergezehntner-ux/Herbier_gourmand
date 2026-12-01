@@ -279,11 +279,12 @@ function hgIngredientRender(){
  box.replaceChildren();const lines=hgRecipeIngredientLines();
  lines.forEach((line,index)=>{
   const row=document.createElement('div');row.className='hg-ing-row';const label=document.createElement('span');label.className='hg-ing-name';
-  const parts=hgSplitRecipeIngredient(line);const heading=isIntertitleText(line);
-  label.textContent=heading?line:(parts.length===3?`${parts[0]} — ${parts[1]} ${parts[2]}`:line);
+  const parts=hgSplitRecipeIngredient(line);const heading=isIntertitleText(parts[0]);
+  label.textContent=heading?parts[0]:(parts.length===3?`${parts[0]} — ${parts[1]} ${parts[2]}`:line);
   if(!heading&&(!parts[0]||parts[1]===''||!Number.isFinite(Number(parts[1]))))label.classList.add('hg-ing-warning');
   row.append(label);
-  const edit=document.createElement('button');edit.type='button';edit.textContent='Modifier';edit.onclick=()=>hgIngredientOpen(index);row.append(edit);
+  const edit=document.createElement('button');edit.type='button';edit.textContent='Modifier';edit.onclick=()=>{if(!heading)return hgIngredientOpen(index);const text=prompt('Titre de la section :',parts[0].replace(/:+$/,''));if(text?.trim()){lines[index]=text.trim().replace(/:+$/,'')+':';recipeIngredientLinks[index]='';hgIngredientSetLines(lines)}};row.append(edit);
+  const insert=document.createElement('button');insert.type='button';insert.textContent='+ Intertitre';insert.title='Insérer un intertitre avant cette ligne';insert.onclick=()=>hgInsertIngredientHeading(index);row.append(insert);
   const del=document.createElement('button');del.type='button';del.textContent='Supprimer';del.onclick=()=>{lines.splice(index,1);recipeIngredientLinks.splice(index,1);hgIngredientSetLines(lines)};row.append(del);box.append(row);
  });
  if(!lines.length){const note=document.createElement('div');note.className='muted';note.textContent='Aucun ingrédient. Utilise « + Ajouter un ingrédient ».';box.append(note)}
@@ -320,7 +321,9 @@ function hgIngredientCommit(){
  const diag=document.getElementById('recipeIngredientDiagnostic');if(diag&&!diag.hidden)recipeIngredientDiagnostic();
 }
 document.getElementById('recipeIngredientAdd')?.addEventListener('click',()=>hgIngredientOpen());
-document.getElementById('recipeIngredientHeading')?.addEventListener('click',()=>{const text=prompt('Titre de la section :');if(!text?.trim())return;const lines=hgRecipeIngredientLines();lines.push(text.trim().replace(/:+$/,'')+':');recipeIngredientLinks.push('');hgIngredientSetLines(lines)});
+function hgInsertIngredientHeading(index){const text=prompt('Titre de la section :');if(!text?.trim())return;const lines=hgRecipeIngredientLines();recipeIngredientLinks=Array.from({length:lines.length},(_,i)=>recipeIngredientLinks[i]||'');lines.splice(index,0,text.trim().replace(/:+$/,'')+':');recipeIngredientLinks.splice(index,0,'');hgIngredientSetLines(lines)}
+document.getElementById('recipeIngredientHeading')?.addEventListener('click',()=>hgInsertIngredientHeading(hgRecipeIngredientLines().length));
+document.getElementById('recipeStepHeading')?.addEventListener('click',()=>{const field=document.getElementById('recipeSteps');const pos=field.selectionStart;const start=field.value.lastIndexOf('\n',pos-1)+1;const text=prompt('Titre de la section :');if(!text?.trim())return;const heading=text.trim().replace(/:+$/,'')+':';const insertion=heading+(field.value.slice(start)?'\n':'');field.setRangeText(insertion,start,start,'end');field.focus()});
 document.getElementById('recipeIngredientSearch')?.addEventListener('input',()=>{hgIngredientSelected=null;document.getElementById('recipeIngredientSelected').textContent='Choisis un article du Catalogue.';hgIngredientSuggestions()});
 document.getElementById('recipeIngredientEditorSave')?.addEventListener('click',hgIngredientCommit);
 for(const id of ['recipeIngredientEditorClose','recipeIngredientEditorCancel'])document.getElementById(id)?.addEventListener('click',()=>document.getElementById('recipeIngredientEditor').close());
@@ -412,7 +415,7 @@ function recipeMetaMarkup(r){return `<span><b>Catégorie :</b> ${esc((r.category
 function recipeMetaTailMarkup(r,portions=r.servings){return `<span><b>Spécial :</b> ${esc(recipeSpecialLabel(r.special))}</span> <span><b>Portions :</b> ${esc(portions||r.servings||'—')}</span>`}
 function isIntertitleText(value){return /:\s*$/.test(String(value||'').trim())}
 function ingredientRowsMarkup(rows){return rows.map(x=>isIntertitleText(x.name)?`<li class="recipe-intertitle">${esc(x.name)}</li>`:`<li>${esc(x.text)}</li>`).join('')}
-function stepRowsMarkup(steps){return steps.map(x=>isIntertitleText(x)?`<li class="recipe-intertitle">${esc(x)}</li>`:`<li>${esc(x)}</li>`).join('')}
+function stepRowsMarkup(steps){let n=0;return steps.map(x=>isIntertitleText(x)?`<li class="recipe-intertitle">${esc(x)}</li>`:`<li value="${++n}">${esc(x)}</li>`).join('')}
 function recipeTagValues(){const defaults=['rapide','végétarien','familial','été','hiver','festif'];return [...new Set([...defaults,...recipes.flatMap(r=>Array.isArray(r.tags)?r.tags:[]).map(x=>String(x||'').trim()).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'}))}
 function fillRecipeTagSuggestions(){const dl=$('#tagSuggestions');if(!dl)return;dl.innerHTML=recipeTagValues().map(t=>`<option value="${esc(t)}"></option>`).join('')}
 function fillCategories(){const cats=[...new Set(recipes.filter(r=>!r.isEncyclopediaPreparation&&!r.encyclopediaPreparation).map(r=>r.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'}));const form=$('#recipeCategory'),current=form?.value||'';if(form){form.innerHTML='<option value="">Choisir…</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')+'<option value="__other__">Autre…</option>';if(cats.includes(current))form.value=current;}const filter=$('#category'),filterCurrent=filter?.value||'';if(filter){filter.innerHTML='<option value="">Toutes les catégories</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');if(cats.includes(filterCurrent))filter.value=filterCurrent;}fillRecipeTagSuggestions();}
