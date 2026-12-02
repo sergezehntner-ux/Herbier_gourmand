@@ -292,10 +292,21 @@ function hgIngredientGrip(box,row,index){
  grip.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0)return;e.preventDefault();
   const id=e.pointerId;let target=index,marked=null,active=true,frame=0,y=e.clientY;
-  const rows=Array.from(box.children);const dialog=box.closest('dialog');
+  const rows=Array.from(box.children);const scroller=box.closest('.hg-recipe-tab-panel');
   grip.setPointerCapture(id);row.classList.add('hg-ing-dragging');
   function mark(){const next=rows.findIndex(r=>y<r.getBoundingClientRect().top+r.getBoundingClientRect().height/2);target=next<0?rows.length-1:Math.max(0,next-(next>index?1:0));marked?.classList.remove('hg-ing-target');marked=rows[target];if(target!==index)marked?.classList.add('hg-ing-target');}
-  function tick(){if(!active)return;const bounds=dialog?.getBoundingClientRect();if(bounds){const top=Math.max(0,bounds.top),bottom=Math.min(innerHeight,bounds.bottom);if(y<top+48)dialog.scrollTop-=12;else if(y>bottom-48)dialog.scrollTop+=12;}mark();frame=requestAnimationFrame(tick);}
+  function tick(){
+   if(!active)return;
+   if(scroller){
+    const bounds=scroller.getBoundingClientRect();
+    const top=Math.max(0,bounds.top),bottom=Math.min(innerHeight,bounds.bottom);
+    const edge=Math.min(72,Math.max(1,(bottom-top)/3));
+    const clamp=n=>Math.max(0,Math.min(1,n));
+    const up=clamp((top+edge-y)/edge),down=clamp((y-bottom+edge)/edge);
+    if(up||down)scroller.scrollTop+=Math.round(20*(down-up));
+   }
+   mark();frame=requestAnimationFrame(tick);
+  }
   function move(ev){if(ev.pointerId===id){y=ev.clientY;mark();}}
   function finish(ev){if(ev.pointerId!==id||!active)return;active=false;cancelAnimationFrame(frame);row.classList.remove('hg-ing-dragging');marked?.classList.remove('hg-ing-target');grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',finish);grip.removeEventListener('pointercancel',finish);grip.removeEventListener('lostpointercapture',finish);if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);if(ev.type==='pointerup'){y=ev.clientY;mark();marked?.classList.remove('hg-ing-target');hgMoveIngredient(index,target);}}
   grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',finish);grip.addEventListener('pointercancel',finish);grip.addEventListener('lostpointercapture',finish);frame=requestAnimationFrame(tick);
