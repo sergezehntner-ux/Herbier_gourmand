@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#355e48">
   <title>Herbier Gourmand</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles-v282.css?v=31001">
+  <link rel="stylesheet" href="styles-v282.css?v=31002">
 
   <style>
     .recipe[data-recipe-open]{cursor:pointer}
@@ -306,7 +306,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 .hg-recipe-catalog-suggestions .muted{padding:10px}
 </style>
 <style id="hg-recipe-structured-v3013">.hg-ingredient-heading{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.7rem 0}.hg-ingredient-heading strong{margin-right:auto}.hg-ing-row{display:flex;align-items:center;gap:.55rem;padding:.45rem .35rem;border-bottom:1px solid #ddd;flex-wrap:wrap}.hg-ing-row .hg-ing-name{flex:1;min-width:10rem}.hg-ing-row button{padding:.35rem .65rem}.hg-ing-warning{color:#a33;font-weight:600}.hg-ing-editor{display:grid;gap:.8rem}.hg-ing-editor input{width:100%;box-sizing:border-box}.hg-ing-numbers{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.hg-ing-matches{max-height:13rem;overflow:auto;display:grid;gap:.15rem}.hg-ing-matches button{text-align:left;padding:.5rem;background:transparent;border:1px solid #ddd}.hg-ing-matches button:hover{background:#e5efe8}#recipeIngredientEditor{max-width:min(95vw,620px);width:100%;box-sizing:border-box}#recipeIngredients[hidden]{display:none!important}</style>
-</head>
+<style>.hg-ing-row .hg-ing-grip{flex:0 0 30px;padding:4px 0;min-width:0;touch-action:none;user-select:none;cursor:grab;font-size:1.35rem;line-height:1.2;color:#52675a;background:transparent;border:0}.hg-ing-dragging{opacity:.55}.hg-ing-target{outline:2px solid #35634c;outline-offset:-2px}</style></head>
 <body>
 <div id="startupOverlay" class="startup-overlay" role="status" aria-live="polite" aria-busy="true">
   <div class="startup-card">
@@ -318,7 +318,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
   </div>
 </div>
 <header>
-  <div class="brand"><img src="icon-hg-2970-192.png" alt="" class="brand-icon"><div><h1>Herbier Gourmand</h1><p>v3.1.1 · Éditeur commun des préparations</p></div></div>
+  <div class="brand"><img src="icon-hg-2970-192.png" alt="" class="brand-icon"><div><h1>Herbier Gourmand</h1><p>v3.1.2 · Ordre des ingrédients</p></div></div>
   <div class="header-actions"><span id="lastDeviceAction" class="last-device-action"></span></div>
 </header>
 <nav>
@@ -544,7 +544,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="dialog-actions"><button type="button" id="hgEncyDelete" class="danger">Dissocier</button><button type="button" id="hgEncyDeletePermanent" class="danger">Supprimer</button><button type="button" id="hgEncyCancel">Annuler</button><button type="submit" class="primary">Enregistrer</button></div></form></dialog>
 </main>
 <button id="hgLibraryFloatingBack" type="button" class="primary" aria-label="Retour à la Bibliothèque">← Bibliothèque</button>
-<footer>Un compagnon pratique pour une semaine plus simple, curieuse et savoureuse. <span style="white-space:nowrap;opacity:.75">· v3.1.1</span></footer>
+<footer>Un compagnon pratique pour une semaine plus simple, curieuse et savoureuse. <span style="white-space:nowrap;opacity:.75">· v3.1.2</span></footer>
 <button id="recipeFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des recettes">🔍 Rechercher</button>
 <button id="restaurantFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des sorties">🔍 Rechercher</button>
 <button id="producerFloatingSearch" class="primary floating-search-btn" type="button" aria-label="Revenir à la recherche des producteurs">🔍 Rechercher</button>
@@ -664,7 +664,7 @@ body:has(#ingredientCatalog .catalog-edit-name) #hgCatalogQuickName{display:bloc
 <div class="dialog-actions"><button id="catalogBulkCancel" type="button">Annuler</button><button id="catalogBulkApply" class="primary" type="button">Appliquer aux produits sélectionnés</button></div></dialog>
 <script src="frigo-catalog-data.js?v=2981140"></script>
 <script src="encyclopedia-adapter.js?v=3027"></script>
-<script src="app-v282.js?v=31001"></script>
+<script src="app-v282.js?v=31002"></script>
 <script src="media-v1.js?v=3081"></script>
 <script src="hg-accompagnements.js?v=3093"></script>
 <script id="hg-catalog-picker-v13">

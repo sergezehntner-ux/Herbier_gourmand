@@ -76,7 +76,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31001', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31002', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -274,6 +274,33 @@ function hgRecoveredIngredient(row,catalogNameMap){
 }
 function hgRecipeIngredientLines(){return document.getElementById('recipeIngredients').value.split(/\r?\n/).filter(x=>x.trim())}
 function hgIngredientSetLines(lines){document.getElementById('recipeIngredients').value=lines.join('\n');hgIngredientRender()}
+// v3.1.2 — déplacer la ligne entière et son association Catalogue ensemble.
+function hgMoveIngredient(from,to){
+ const lines=hgRecipeIngredientLines();
+ if(from===to||from<0||to<0||from>=lines.length||to>=lines.length)return;
+ const links=Array.from({length:lines.length},(_,i)=>recipeIngredientLinks[i]||'');
+ lines.splice(to,0,lines.splice(from,1)[0]);
+ links.splice(to,0,links.splice(from,1)[0]);
+ recipeIngredientLinks=links;hgIngredientSetLines(lines);
+ const diag=document.getElementById('recipeIngredientDiagnostic');
+ if(diag){diag.hidden=true;diag.textContent='';}
+}
+function hgIngredientGrip(box,row,index){
+ const grip=document.createElement('button');grip.type='button';grip.className='hg-ing-grip';grip.textContent='⠿';
+ grip.title='Déplacer la ligne (ou flèches haut/bas)';grip.setAttribute('aria-label','Déplacer la ligne '+(index+1));
+ grip.addEventListener('keydown',e=>{if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const to=index+(e.key==='ArrowUp'?-1:1);hgMoveIngredient(index,to);box.children[to]?.querySelector('.hg-ing-grip')?.focus();});
+ grip.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0)return;e.preventDefault();
+  const id=e.pointerId;let target=index,marked=null,active=true,frame=0,y=e.clientY;
+  const rows=Array.from(box.children);const dialog=box.closest('dialog');
+  grip.setPointerCapture(id);row.classList.add('hg-ing-dragging');
+  function mark(){const next=rows.findIndex(r=>y<r.getBoundingClientRect().top+r.getBoundingClientRect().height/2);target=next<0?rows.length-1:Math.max(0,next-(next>index?1:0));marked?.classList.remove('hg-ing-target');marked=rows[target];if(target!==index)marked?.classList.add('hg-ing-target');}
+  function tick(){if(!active)return;const bounds=dialog?.getBoundingClientRect();if(bounds){const top=Math.max(0,bounds.top),bottom=Math.min(innerHeight,bounds.bottom);if(y<top+48)dialog.scrollTop-=12;else if(y>bottom-48)dialog.scrollTop+=12;}mark();frame=requestAnimationFrame(tick);}
+  function move(ev){if(ev.pointerId===id){y=ev.clientY;mark();}}
+  function finish(ev){if(ev.pointerId!==id||!active)return;active=false;cancelAnimationFrame(frame);row.classList.remove('hg-ing-dragging');marked?.classList.remove('hg-ing-target');grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',finish);grip.removeEventListener('pointercancel',finish);grip.removeEventListener('lostpointercapture',finish);if(grip.hasPointerCapture(id))grip.releasePointerCapture(id);if(ev.type==='pointerup'){y=ev.clientY;mark();marked?.classList.remove('hg-ing-target');hgMoveIngredient(index,target);}}
+  grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',finish);grip.addEventListener('pointercancel',finish);grip.addEventListener('lostpointercapture',finish);frame=requestAnimationFrame(tick);
+ });return grip;
+}
 function hgIngredientRender(){
  const box=document.getElementById('recipeIngredientRows');if(!box)return;
  box.replaceChildren();const lines=hgRecipeIngredientLines();
@@ -282,6 +309,7 @@ function hgIngredientRender(){
   const parts=hgSplitRecipeIngredient(line);const heading=isIntertitleText(parts[0]);
   label.textContent=heading?parts[0]:(parts.length===3?`${parts[0]} — ${parts[1]} ${parts[2]}`:line);
   if(!heading&&(!parts[0]||parts[1]===''||!Number.isFinite(Number(parts[1]))))label.classList.add('hg-ing-warning');
+  if(!hgRecipeCreationEncyclopedia && !recipes.find(r=>r.id===document.getElementById("recipeId").value)?.isEncyclopediaPreparation && !recipes.find(r=>r.id===document.getElementById("recipeId").value)?.encyclopediaPreparation)row.append(hgIngredientGrip(box,row,index));
   row.append(label);
   const edit=document.createElement('button');edit.type='button';edit.textContent='Modifier';edit.onclick=()=>{if(!heading)return hgIngredientOpen(index);const text=prompt('Titre de la section :',parts[0].replace(/:+$/,''));if(text?.trim()){lines[index]=text.trim().replace(/:+$/,'')+':';recipeIngredientLinks[index]='';hgIngredientSetLines(lines)}};row.append(edit);
   const insert=document.createElement('button');insert.type='button';insert.textContent='+ Intertitre';insert.title='Insérer un intertitre avant cette ligne';insert.onclick=()=>hgInsertIngredientHeading(index);row.append(insert);
