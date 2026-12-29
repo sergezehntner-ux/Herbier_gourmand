@@ -9,7 +9,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.24';
+const APP_VERSION='3.1.25';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -825,6 +825,7 @@ function movePlanItem(index){const item=plan[index];if(!item)return;movingPlanIn
 $('#closeMovePlan').onclick=$('#cancelMovePlan').onclick=()=>{$('#movePlanDialog').close();movingPlanIndex=null};
 $('#movePlanForm').onsubmit=e=>{e.preventDefault();const item=plan[movingPlanIndex];if(!item)return;const date=$('#movePlanDate').value,slot=$('#movePlanSlot').value;if(!date||!slots.includes(slot))return;const oldDate=item.date,oldSlot=item.slot;item.date=date;item.slot=slot;if(oldDate!==date||oldSlot!==slot){const ts=mealTransfers(),oldKey=mealKey(oldDate,oldSlot),newKey=mealKey(date,slot);if(ts[oldKey]&&!mealItems(oldDate,oldSlot).length&&!ts[newKey]&&mealItems(date,slot).length===1){ts[newKey]=ts[oldKey];delete ts[oldKey];for(const x of shopping){for(const o of x.originRefs||[]){if(o.date===oldDate&&o.slot===oldSlot){const label=`${dateLabel(oldDate)} ${oldSlot} · ${o.title}`;x.origins=x.origins.map(v=>v===label?`${dateLabel(date)} ${slot} · ${o.title}`:v);o.date=date;o.slot=slot;}}}saveMealTransfers(ts);saveShopping();}else reduceMealTransfer(oldDate,oldSlot,true);}savePlanData();renderPlan();$('#movePlanDialog').close();movingPlanIndex=null;};
 // Synchronisation des contributions effectivement transférées, sans effacer les ajouts manuels.
+function transferMatchesShopping(row,item){return row.shoppingId ? row.shoppingId===item.id : sameShoppingArticle(row,item)}
 function reduceMealTransfer(date,slot,remaining,resize=false){
   const key=mealKey(date,slot),transfers=mealTransfers(),previous=transfers[key];if(!Array.isArray(previous)){
     if(!remaining||!mealItems(date,slot).length){
@@ -836,7 +837,7 @@ function reduceMealTransfer(date,slot,remaining,resize=false){
   for(const old of previous){
     const row=candidates.find(r=>sameShoppingArticle(r,old)||r.key===old.sourceKey);
     const before=Number(old.qty)||0,qty=row?(resize?Number(row.qty)||0:Math.min(before,Number(row.qty)||0)):0;
-    const x=shopping.find(s=>!s.leftoverNoticeKey&&(s.id===old.shoppingId||sameShoppingArticle(s,old)));
+    const x=shopping.find(s=>!s.leftoverNoticeKey&&transferMatchesShopping(old,s));
     if(row&&x)next.push({...old,qty});
     if(!x)continue;
     touched.add(x.id);
@@ -844,18 +845,18 @@ function reduceMealTransfer(date,slot,remaining,resize=false){
     const removed=(x.originRefs||[]).filter(o=>o.date===date&&o.slot===slot&&(!row||!valid.has(o.recipeId)));
     x.originRefs=(x.originRefs||[]).filter(o=>!removed.includes(o));
     x.origins=(x.origins||[]).filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));
-    const other=Object.entries(transfers).some(([k,rs])=>k!==key&&Array.isArray(rs)&&rs.some(r=>r.shoppingId===x.id||sameShoppingArticle(r,old)));
+    const other=Object.entries(transfers).some(([k,rs])=>k!==key&&Array.isArray(rs)&&rs.some(r=>transferMatchesShopping(r,x)));
     // Une ligne transférée sans contribution restante ne doit pas devenir un article libre.
     const manualEvidence=(x.origins||[]).some(o=>/^(ajout manuel|manuel)$/i.test(String(o).trim()));
     const keepManual=x.manual && (x.manualExplicit===true || manualEvidence || Number(x.qty)>0 || Boolean(x.text));
     if(!row&&!other&&!x.checked&&!keepManual&&!x.text&&!Number(x.qty)&&!x.originRefs.length)shopping=shopping.filter(i=>i.id!==x.id);
   }
   if(next.length)transfers[key]=next;else delete transfers[key];
-  const activeRows=Object.values(transfers).flatMap(rs=>Array.isArray(rs)?rs:[]);
+  const activeRows=Object.entries(transfers).flatMap(([k,rs])=>{const [d,sl]=k.split("|");return mealItems(d,sl).length&&Array.isArray(rs)?rs:[]});
   shopping=shopping.filter(x=>{
     if(!touched.has(x.id)||x.checked||x.leftoverNoticeKey||x.manualExplicit||x.text||Number(x.qty)>0)return true;
     if((x.origins||[]).some(o=>/^(ajout manuel|manuel)$/i.test(String(o).trim())))return true;
-    return activeRows.some(r=>r.shoppingId===x.id||sameShoppingArticle(r,x));
+    return activeRows.some(r=>transferMatchesShopping(r,x));
   });
   saveMealTransfers(transfers);saveShopping();renderShopping();
 }
@@ -1007,7 +1008,7 @@ function shoppingMatchKey(value){return norm(String(value||'')).replace(/[\u00a0
 function sameShoppingArticle(a,b){return shoppingMatchKey(a?.name)===shoppingMatchKey(b?.name)&&shoppingMatchKey(a?.unit)===shoppingMatchKey(b?.unit)}
 function consolidateShopping(){const out=[];shopping.map(normalizeShoppingItem).forEach(x=>{if(x.leftoverNoticeKey){out.push(x);return}const hit=out.find(y=>!y.leftoverNoticeKey&&sameShoppingArticle(y,x));if(!hit){out.push(x);return}hit.qty=Math.round((Number(hit.qty||0)+Number(x.qty||0))*100)/100;hit.manual=hit.manual||x.manual;hit.manualExplicit=hit.manualExplicit||x.manualExplicit;hit.checked=Boolean(hit.checked&&x.checked);hit.origins=[...new Set([...(hit.origins||[]),...(x.origins||[])])];hit.originRefs=[...(hit.originRefs||[]),...(x.originRefs||[])].filter((v,i,a)=>a.findIndex(z=>z.recipeId===v.recipeId&&z.date===v.date&&z.slot===v.slot)===i);if(!hit.store&&x.store)hit.store=x.store;if(!hit.aisle&&x.aisle)hit.aisle=x.aisle});shopping=out}
 function publishMaVieShoppingStatus(){try{localStorage.setItem('mv-companion-herbier-pending',shopping.some(x=>x&&!x.checked)?'1':'0')}catch(_){}}
-function saveShopping(){shopping=shopping.map(normalizeShoppingItem);consolidateShopping();hgSet(shoppingStore,JSON.stringify(shopping));rememberShoppingAssignments();publishMaVieShoppingStatus();markDirty();if(activeViewId()==='shopping')markSessionDirty('shopping')}
+function saveShopping(){shopping=shopping.map(normalizeShoppingItem);consolidateShopping();const ledger=mealTransfers();let pruned=false;for(const [key,rows] of Object.entries(ledger)){if(!Array.isArray(rows))continue;const kept=rows.filter(r=>shopping.some(x=>!x.leftoverNoticeKey&&transferMatchesShopping(r,x)));if(kept.length!==rows.length){pruned=true;if(kept.length)ledger[key]=kept;else delete ledger[key]}}if(pruned)saveMealTransfers(ledger);hgSet(shoppingStore,JSON.stringify(shopping));rememberShoppingAssignments();publishMaVieShoppingStatus();markDirty();if(activeViewId()==='shopping')markSessionDirty('shopping')}
 let pendingMealTransfer=null;
 function mealTransferCandidates(date,slot){
   const items=mealItems(date,slot),rows=[];
@@ -1073,7 +1074,7 @@ async function confirmMealTransfer(){
   // Vérifier seulement les ingrédients restés cochés, avant de modifier la liste.
   const verified=[];
   for(const item of selected){const result=await shoppingCatalogCheck(item);if(result===null)return;verified.push(result)}
-  previous.forEach(old=>{const x=shopping.find(s=>!s.leftoverNoticeKey&&(s.id===old.shoppingId||sameShoppingArticle(s,old)));if(!x)return;if(!x.checked)x.qty=Math.max(0,Math.round((Number(x.qty||0)-Number(old.qty||0))*100)/100);const removed=x.originRefs.filter(o=>o.date===date&&o.slot===slot);x.originRefs=x.originRefs.filter(o=>!removed.includes(o));x.origins=x.origins.filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));});
+  previous.forEach(old=>{const x=shopping.find(s=>!s.leftoverNoticeKey&&transferMatchesShopping(old,s));if(!x)return;if(!x.checked)x.qty=Math.max(0,Math.round((Number(x.qty||0)-Number(old.qty||0))*100)/100);const removed=x.originRefs.filter(o=>o.date===date&&o.slot===slot);x.originRefs=x.originRefs.filter(o=>!removed.includes(o));x.origins=x.origins.filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));});
   shopping=shopping.filter(x=>x.checked||x.manual||Number(x.qty)>0||x.text||x.originRefs.length||x.leftoverNoticeKey);
   const meal=mealItems(date,slot);
   verified.forEach(row=>{
