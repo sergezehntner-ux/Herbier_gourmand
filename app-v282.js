@@ -9,7 +9,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.21';
+const APP_VERSION='3.1.22';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -200,7 +200,7 @@ function requestMainView(id){
   if(from===id){openMainView(id);return}
   if(id==='shopping'&&from!=='shopping'){
     captureShoppingReturnContext(from);
-    selectionContext=null;updateSelectionBar();switchView('shopping');resetSessionDirty('shopping');return;
+    selectionContext=null;updateSelectionBar();renderShopping();switchView('shopping');resetSessionDirty('shopping');return;
   }
   if(from==='shopping')shoppingReturnContext=null;
   updateShoppingReturnButton();
@@ -221,6 +221,7 @@ async function updateWakeLock(view=activeViewId()){
 }
 document.addEventListener('visibilitychange',()=>updateWakeLock());
 function openMainView(id){
+  if(id==='shopping')renderShopping();
   if(id==='planner'){
     currentWeekStart=mondayISO(new Date());
     hgSet(weekStore,currentWeekStart);
@@ -827,7 +828,7 @@ $('#movePlanForm').onsubmit=e=>{e.preventDefault();const item=plan[movingPlanInd
 function reduceMealTransfer(date,slot,remaining,resize=false){
   const key=mealKey(date,slot),transfers=mealTransfers(),previous=transfers[key];if(!Array.isArray(previous)){
     if(!remaining||!mealItems(date,slot).length){
-      shopping=shopping.filter(x=>x.checked||x.manual||x.text||!x.originRefs?.length||!x.originRefs.every(o=>o.date===date&&o.slot===slot));saveShopping();
+      shopping=shopping.filter(x=>x.checked||x.manual||x.text||!x.originRefs?.length||!x.originRefs.every(o=>o.date===date&&o.slot===slot));saveShopping();renderShopping();
     }return;
   }
   const candidates=remaining?mealTransferCandidates(date,slot):[],next=[];
@@ -845,7 +846,7 @@ function reduceMealTransfer(date,slot,remaining,resize=false){
     const other=Object.entries(transfers).some(([k,rs])=>k!==key&&rs.some(r=>sameShoppingArticle(r,old)));
     if(!row&&!other&&!x.checked&&!x.manual&&!x.text&&!Number(x.qty))shopping=shopping.filter(i=>i!==x);
   }
-  if(next.length)transfers[key]=next;else delete transfers[key];saveMealTransfers(transfers);saveShopping();
+  if(next.length)transfers[key]=next;else delete transfers[key];saveMealTransfers(transfers);saveShopping();renderShopping();
 }
 function removeMealTransferFromShopping(date,slot){reduceMealTransfer(date,slot,false)}
 function reconcileRemovedMeals(removed){for(const key of new Set(removed.map(m=>mealKey(m.date,m.slot)))){const [date,slot]=key.split('|');reduceMealTransfer(date,slot,true)}}
