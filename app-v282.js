@@ -3512,7 +3512,7 @@ function hgDissociateCatalog(article,kind){
   return true;
  }catch(e){console.error(e);alert('Dissociation impossible : aucune modification confirmée.');return false}
 }
-window.addEventListener('hg:catalog-created',event=>hgAssociateFromCatalog(event.detail,true));
+window.addEventListener('hg:catalog-created',event=>{if(!window.hgBulkCatalogCreating)hgAssociateFromCatalog(event.detail,true)});
 window.addEventListener('hg:catalog-associate',event=>hgOpenCatalogAssociations(event.detail));
 
 /* v2.9.8.11.59 — bouton de retour unique, commun aux six encyclopédies et au Catalogue */
@@ -3817,6 +3817,23 @@ document.getElementById("recipeIngredientCheck")?.addEventListener("click",recip
      suggestions.append(option);
     }
     if(!found.length){const note=document.createElement('div');note.className='muted';note.textContent='Aucun produit correspondant';suggestions.append(note)}
+    if(!READONLY){
+     const other=document.createElement('button');other.type='button';other.textContent='autre …';other.setAttribute('role','option');
+     other.addEventListener('pointerdown',e=>e.preventDefault());
+     other.onclick=async()=>{
+      if(other.disabled)return;other.disabled=true;suggestions.hidden=true;
+      window.hgBulkCatalogCreating=true;
+      try{
+       const item=await shoppingCatalogCreate(input.value.trim()||g.name);
+       if(!item)return;
+       state.catalog=shoppingCatalogEntries().filter(x=>x&&x.id&&x.name).sort((a,b)=>String(a.name).localeCompare(String(b.name),'fr'));
+       if(!state.catalog.some(x=>String(x.id)===String(item.id)))state.catalog.push(item);
+       selectedId=String(item.id);input.value=item.name;suggestions.hidden=true;
+      }catch(err){alert('Création du produit impossible : '+err.message)}
+      finally{window.hgBulkCatalogCreating=false;other.disabled=false}
+     };
+     suggestions.append(other);
+    }
     suggestions.hidden=false;
    }
    input.addEventListener('input',suggest);
