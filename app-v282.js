@@ -9,7 +9,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.20';
+const APP_VERSION='3.1.21';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -60,7 +60,7 @@ function mealKey(date,slot){return `${date}|${slot}`}
 function sameMeal(a,b){return a.date===b.date&&a.slot===b.slot}
 function mealItems(date,slot){return plan.filter(x=>x.date===date&&x.slot===slot)}
 function mealPeople(date,slot){const value=Number(mealItems(date,slot)[0]?.people);return value>=1&&value<=10?value:''}
-function setMealPeople(date,slot,value){const n=Number(value),p=n>=1&&n<=10?n:null;mealItems(date,slot).forEach(x=>x.people=p);savePlanData();renderPlan();}
+function setMealPeople(date,slot,value){const n=Number(value),p=n>=1&&n<=10?n:null;mealItems(date,slot).forEach(x=>x.people=p);if(p)reduceMealTransfer(date,slot,true,true);savePlanData();renderPlan();}
 function savePlanData(){hgSet(planStore,JSON.stringify({version:4,weekStart:currentWeekStart,time:$('#planTime')?.value||'',items:plan.map(x=>({uid:x.uid||uid(),date:x.date,slot:x.slot,id:x.recipe.id,people:(Number(x.people)>=1&&Number(x.people)<=10?Number(x.people):null),role:x.role||'',notes:x.notes||'',preparePreviousDay:Boolean(x.preparePreviousDay),isLeftover:Boolean(x.isLeftover),leftoverSourceDate:x.leftoverSourceDate||'',leftoverPortions:Number(x.leftoverPortions)||0,leftoverIdea:x.leftoverIdea||'',complementRecipeIds:Array.isArray(x.complementRecipeIds)?x.complementRecipeIds:[]}))}));markDirty();if(activeViewId()==='planner')markSessionDirty('planner');}
 function mealTransfers(){try{return JSON.parse(hgGet(mealTransferStore)||'{}')}catch{return{}}}
 function saveMealTransfers(x){hgSet(mealTransferStore,JSON.stringify(x));markDirty()}
@@ -554,7 +554,7 @@ if($('#recipePlanAddForm'))$('#recipePlanAddForm').onsubmit=e=>{
   closeRecipePlanAdd();
   choosePlanningComplements(r,[],ids=>{plan.push({uid:uid(),date,slot,recipe:r,people:mealPeople(date,slot)||null,role:'',preparePreviousDay:r.special==='veille',complementRecipeIds:ids});savePlanData();renderPlan();alert('Recette ajoutée au Planning.');});
 };
-function chooseRecipeForPlan(id){if(!selectionContext)return;const ctx={...selectionContext};const used=plannedRecipeIdsForCurrentWeek(ctx.index);if(used.has(id))return alert('Cette recette est déjà prévue cette semaine. Choisis-en une autre.');const r=recipes.find(x=>x.id===id);if(!r)return;choosePlanningComplements(r,[],ids=>{if(Number.isInteger(ctx.index)&&plan[ctx.index]){plan[ctx.index].recipe=r;plan[ctx.index].preparePreviousDay=r.special==='veille';plan[ctx.index].complementRecipeIds=ids}else plan.push({uid:uid(),date:ctx.date,slot:ctx.slot,recipe:r,people:mealPeople(ctx.date,ctx.slot)||null,role:'',preparePreviousDay:r.special==='veille',complementRecipeIds:ids});selectionContext=null;savePlanData();renderPlan();updateSelectionBar();switchView('planner');});}
+function chooseRecipeForPlan(id){if(!selectionContext)return;const ctx={...selectionContext};const used=plannedRecipeIdsForCurrentWeek(ctx.index);if(used.has(id))return alert('Cette recette est déjà prévue cette semaine. Choisis-en une autre.');const r=recipes.find(x=>x.id===id);if(!r)return;choosePlanningComplements(r,[],ids=>{if(Number.isInteger(ctx.index)&&plan[ctx.index]){plan[ctx.index].recipe=r;plan[ctx.index].preparePreviousDay=r.special==='veille';plan[ctx.index].complementRecipeIds=ids;reduceMealTransfer(ctx.date,ctx.slot,true)}else plan.push({uid:uid(),date:ctx.date,slot:ctx.slot,recipe:r,people:mealPeople(ctx.date,ctx.slot)||null,role:'',preparePreviousDay:r.special==='veille',complementRecipeIds:ids});selectionContext=null;savePlanData();renderPlan();updateSelectionBar();switchView('planner');});}
 function recipeSourceMarkup(source){if(!source)return '';try{const url=new URL(source);const host=url.hostname.replace(/^www\./,'');return `<p class="recipe-source muted">Source : <a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a></p>`;}catch{return `<p class="recipe-source muted">Source : ${esc(source)}</p>`;}}
 // v3.0.48 — mêmes quatre onglets pour la consultation et l'édition.
 let hgRecipeActiveTab='general';
@@ -822,23 +822,28 @@ function setMealNote(date,slot,value){const all=mealNotes(),key=mealKey(date,slo
 let movingPlanIndex=null;
 function movePlanItem(index){const item=plan[index];if(!item)return;movingPlanIndex=index;$('#movePlanDate').value=item.date;$('#movePlanSlot').value=item.slot;$('#movePlanDialog').showModal();}
 $('#closeMovePlan').onclick=$('#cancelMovePlan').onclick=()=>{$('#movePlanDialog').close();movingPlanIndex=null};
-$('#movePlanForm').onsubmit=e=>{e.preventDefault();const item=plan[movingPlanIndex];if(!item)return;const date=$('#movePlanDate').value,slot=$('#movePlanSlot').value;if(!date||!slots.includes(slot))return;item.date=date;item.slot=slot;savePlanData();renderPlan();$('#movePlanDialog').close();movingPlanIndex=null;};
-function reduceMealTransfer(date,slot,remaining){
-  const key=mealKey(date,slot),transfers=mealTransfers(),previous=transfers[key];if(!previous)return;
+$('#movePlanForm').onsubmit=e=>{e.preventDefault();const item=plan[movingPlanIndex];if(!item)return;const date=$('#movePlanDate').value,slot=$('#movePlanSlot').value;if(!date||!slots.includes(slot))return;const oldDate=item.date,oldSlot=item.slot;item.date=date;item.slot=slot;if(oldDate!==date||oldSlot!==slot){const ts=mealTransfers(),oldKey=mealKey(oldDate,oldSlot),newKey=mealKey(date,slot);if(ts[oldKey]&&!mealItems(oldDate,oldSlot).length&&!ts[newKey]&&mealItems(date,slot).length===1){ts[newKey]=ts[oldKey];delete ts[oldKey];for(const x of shopping){for(const o of x.originRefs||[]){if(o.date===oldDate&&o.slot===oldSlot){const label=`${dateLabel(oldDate)} ${oldSlot} · ${o.title}`;x.origins=x.origins.map(v=>v===label?`${dateLabel(date)} ${slot} · ${o.title}`:v);o.date=date;o.slot=slot;}}}saveMealTransfers(ts);saveShopping();}else reduceMealTransfer(oldDate,oldSlot,true);}savePlanData();renderPlan();$('#movePlanDialog').close();movingPlanIndex=null;};
+// Synchronisation des contributions effectivement transférées, sans effacer les ajouts manuels.
+function reduceMealTransfer(date,slot,remaining,resize=false){
+  const key=mealKey(date,slot),transfers=mealTransfers(),previous=transfers[key];if(!Array.isArray(previous)){
+    if(!remaining||!mealItems(date,slot).length){
+      shopping=shopping.filter(x=>x.checked||x.manual||x.text||!x.originRefs?.length||!x.originRefs.every(o=>o.date===date&&o.slot===slot));saveShopping();
+    }return;
+  }
   const candidates=remaining?mealTransferCandidates(date,slot):[],next=[];
+  const valid=new Set(mealItems(date,slot).filter(m=>!m.isLeftover).flatMap(m=>[m.recipe.id,...(m.complementRecipeIds||[])]));
   for(const old of previous){
-    const row=candidates.find(r=>sameShoppingArticle(r,old));
-    const qty=Math.min(Number(old.qty)||0,Number(row?.qty)||0),delta=Math.max(0,(Number(old.qty)||0)-qty);
-    const x=shopping.find(s=>sameShoppingArticle(s,old));
-    if(row)next.push({...old,qty});
+    const row=candidates.find(r=>sameShoppingArticle(r,old)||r.key===old.sourceKey);
+    const before=Number(old.qty)||0,qty=row?(resize?Number(row.qty)||0:Math.min(before,Number(row.qty)||0)):0;
+    const x=shopping.find(s=>!s.leftoverNoticeKey&&(s.id===old.shoppingId||sameShoppingArticle(s,old)));
+    if(row&&x)next.push({...old,qty});
     if(!x)continue;
-    x.qty=Math.max(0,Math.round((Number(x.qty||0)-delta)*100)/100);
-    const valid=new Set(mealItems(date,slot).filter(m=>!m.isLeftover).flatMap(m=>[m.recipe.id,...(m.complementRecipeIds||[])]));
+    if(!x.checked)x.qty=Math.max(0,Math.round((Number(x.qty||0)+qty-before)*100)/100);
     const removed=(x.originRefs||[]).filter(o=>o.date===date&&o.slot===slot&&(!row||!valid.has(o.recipeId)));
     x.originRefs=(x.originRefs||[]).filter(o=>!removed.includes(o));
     x.origins=(x.origins||[]).filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));
     const other=Object.entries(transfers).some(([k,rs])=>k!==key&&rs.some(r=>sameShoppingArticle(r,old)));
-    if(!row&&!other&&!x.manual&&!x.text&&!Number(x.qty))shopping=shopping.filter(i=>i!==x);
+    if(!row&&!other&&!x.checked&&!x.manual&&!x.text&&!Number(x.qty))shopping=shopping.filter(i=>i!==x);
   }
   if(next.length)transfers[key]=next;else delete transfers[key];saveMealTransfers(transfers);saveShopping();
 }
@@ -1056,17 +1061,18 @@ async function confirmMealTransfer(){
   // Vérifier seulement les ingrédients restés cochés, avant de modifier la liste.
   const verified=[];
   for(const item of selected){const result=await shoppingCatalogCheck(item);if(result===null)return;verified.push(result)}
-  previous.forEach(old=>{const x=shopping.find(s=>sameShoppingArticle(s,old));if(x&&typeof x.qty==='number')x.qty=Math.max(0,Math.round((x.qty-Number(old.qty||0))*100)/100)});
-  shopping=shopping.filter(x=>x.manual||Number(x.qty)>0||x.text);
+  previous.forEach(old=>{const x=shopping.find(s=>!s.leftoverNoticeKey&&(s.id===old.shoppingId||sameShoppingArticle(s,old)));if(!x)return;if(!x.checked)x.qty=Math.max(0,Math.round((Number(x.qty||0)-Number(old.qty||0))*100)/100);const removed=x.originRefs.filter(o=>o.date===date&&o.slot===slot);x.originRefs=x.originRefs.filter(o=>!removed.includes(o));x.origins=x.origins.filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));});
+  shopping=shopping.filter(x=>x.checked||x.manual||Number(x.qty)>0||x.text||x.originRefs.length||x.leftoverNoticeKey);
   const meal=mealItems(date,slot);
   verified.forEach(row=>{
     let x=shopping.find(s=>sameShoppingArticle(s,row)||(s.manual&&shoppingMatchKey(s.name)===shoppingMatchKey(row.name)&&!s.unit&&!Number(s.qty||0)));const pref=shoppingAssignmentFor(row.name);
     if(!x){x=normalizeShoppingItem({name:row.name,qty:0,unit:row.unit,catalogId:row.catalogId||'',store:pref.store||'',aisle:row.catalogId?row.aisle:(pref.aisle||''),origins:[],originRefs:[]});shopping.push(x)}
     if(!x.unit&&row.unit)x.unit=row.unit;
-    x.qty=Math.round((Number(x.qty||0)+Number(row.qty||0))*100)/100;
+    if(!x.checked)x.qty=Math.round((Number(x.qty||0)+Number(row.qty||0))*100)/100;
+    row.shoppingId=x.id;
     meal.filter(m=>!m.isLeftover).flatMap(m=>[m.recipe,...(m.complementRecipeIds||[]).map(id=>recipes.find(r=>r.id===id)).filter(Boolean)].map(recipe=>({...m,recipe}))).forEach(m=>{const origin=`${dateLabel(date)} ${slot} · ${m.recipe.title}`;if(!x.origins.includes(origin))x.origins.push(origin);x.originRefs=x.originRefs||[];if(!x.originRefs.some(o=>o.recipeId===m.recipe.id&&o.date===date&&o.slot===slot))x.originRefs.push({recipeId:m.recipe.id,title:m.recipe.title,date,slot})});
   });
-  transfers[key]=verified.map(r=>({name:r.name,unit:r.unit,qty:r.qty}));
+  transfers[key]=verified.map(r=>({name:r.name,unit:r.unit,qty:r.qty,sourceKey:r.key,shoppingId:r.shoppingId}));
   consolidateShopping();saveMealTransfers(transfers);saveShopping();renderShopping();
   $('#mealTransferDialog').close();pendingMealTransfer=null;
   $('#planFreshness').textContent=`✓ ${selected.length} ingrédient${selected.length>1?'s':''} ajouté${selected.length>1?'s':''} aux courses pour ${dateLabel(date)} ${slot.toLowerCase()}.`;
