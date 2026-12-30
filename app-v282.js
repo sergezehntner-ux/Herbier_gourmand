@@ -9,7 +9,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.27';
+const APP_VERSION='3.1.28';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -1841,18 +1841,7 @@ function ensureTouchSuggestionBox(input){
 }
 function positionTouchSuggestions(input){
   const box=input?._hgSuggestionBox;if(!box||!box.classList.contains('open'))return;
-  const stockField=['stockProduct','stockLocation','stockGroup','stockAisle','newStockProductAisle'].includes(input.id);
-  if(!stockField){box.style.cssText='';return}
-  const vv=window.visualViewport, vr=vv?{top:vv.offsetTop,height:vv.height,width:vv.width}:{top:0,height:innerHeight,width:innerWidth};
-  const r=input.getBoundingClientRect(), margin=8, bottom=vr.top+vr.height-margin;
-  const roomBelow=bottom-r.bottom-6, desired=Math.min(260,Math.max(110,roomBelow));
-  box.style.position='fixed';box.style.left=Math.max(margin,r.left)+'px';box.style.width=Math.min(r.width,vr.width-margin*2)+'px';
-  box.style.right='auto';box.style.top=(r.bottom+4)+'px';box.style.maxHeight=desired+'px';box.style.zIndex='10000';
-  if(roomBelow<110){
-    const roomAbove=r.top-vr.top-margin;
-    box.style.maxHeight=Math.min(260,Math.max(90,roomAbove-6))+'px';
-    box.style.top='auto';box.style.bottom=Math.max(margin,(window.innerHeight-(r.top-4)))+'px';
-  }else box.style.bottom='auto';
+  window.hgPlaceChoices?.(input,box);
 }
 function closeTouchSuggestions(input){
   const box=input?._hgSuggestionBox;
@@ -2342,7 +2331,7 @@ function hgHerbPilotSync(){
  form.addEventListener('submit',e=>{if(!hgHerbPilotSync()){e.preventDefault();e.stopImmediatePropagation()}},true);
 })();
 
-if($('#herbForm'))$('#herbForm').onsubmit=async e=>{e.preventDefault();const oldId=$('#herbEditId').value;let h=oldId?herbs.find(x=>x.id===oldId):null;const map={Name:'name',Family:'family',CatalogCategory:'catalogCategory',Origin:'origin',Season:'season',Intensity:'intensity',Forms:'forms',Flavor:'flavor',Uses:'uses',Benefits:'benefits',Pairings:'pairings',Preparation:'preparation',Quantity:'quantity',Substitution:'substitution',Avoid:'avoid',Conservation:'conservation',Where:'whereToBuy',RecipeIdeas:'recipeIdeas',ChefTip:'chefTip'};if(!h){const name=$('#herbEditName').value.trim();let id=slug(name||`plante-${Date.now()}`);if(herbs.some(x=>x.id===id))id=`${id}-${Date.now()}`;h=normalizeHerb({id,name});herbs.push(h)}const nextName=$('#herbEditName').value.trim();if(!nextName)return alert('Indique un nom.');if(h.catalogId&&nextName!==h.name&&!hgRenameLinkedCatalogArticle(h.catalogId,nextName))return;Object.entries(map).forEach(([suffix,key])=>h[key]=$(`#herbEdit${suffix}`).value.trim());migrateHerbFields(h);try{await window.hgEncyclopediaRead.persist('herbs',herbs,{read:hgGet,write:hgSet})}catch(err){console.error(err);alert('Enregistrement non confirmé : '+err.message);return}registerProtectedChange();markDirty();renderHerbFilters();renderHerbs();$('#herbDialog').close();showHerb(h.id)};
+if($('#herbForm'))$('#herbForm').onsubmit=async e=>{e.preventDefault();const oldId=$('#herbEditId').value;let h=oldId?herbs.find(x=>x.id===oldId):null;const map={Name:'name',Family:'family',CatalogCategory:'catalogCategory',Origin:'origin',Season:'season',Intensity:'intensity',Forms:'forms',Flavor:'flavor',Uses:'uses',Benefits:'benefits',Pairings:'pairings',Preparation:'preparation',Quantity:'quantity',Substitution:'substitution',Avoid:'avoid',Conservation:'conservation',Where:'whereToBuy',RecipeIdeas:'recipeIdeas',ChefTip:'chefTip'};if(!h){const name=$('#herbEditName').value.trim();let id=slug(name||`plante-${Date.now()}`);if(herbs.some(x=>x.id===id))id=`${id}-${Date.now()}`;h=normalizeHerb({id,name});herbs.push(h)}const nextName=$('#herbEditName').value.trim();if(!nextName)return alert('Indique un nom.');if(h.catalogId&&nextName!==h.name&&!hgRenameLinkedCatalogArticle(h.catalogId,nextName))return;Object.entries(map).forEach(([suffix,key])=>h[key]=$(`#herbEdit${suffix}`).value.trim());const master=shoppingCatalogEntries().find(c=>String(c.id)===String(h.catalogId||h.catalogueId||''));if(master)h.catalogCategory=master.group||'';migrateHerbFields(h);try{await window.hgEncyclopediaRead.persist('herbs',herbs,{read:hgGet,write:hgSet})}catch(err){console.error(err);alert('Enregistrement non confirmé : '+err.message);return}registerProtectedChange();markDirty();renderHerbFilters();renderHerbs();$('#herbDialog').close();showHerb(h.id)};
 if($('#backFromHerb'))$('#backFromHerb').onclick=()=>switchView(previousHerbView);
 
 
@@ -2423,7 +2412,7 @@ if($('#newProduce'))$('#newProduce').onclick=()=>openProduceEditor('');
 if($('#editViewedProduce'))$('#editViewedProduce').onclick=()=>openProduceEditor();
 if($('#closeProduceDialog'))$('#closeProduceDialog').onclick=()=>{produceEditorOrigin=null;$('#produceDialog').close()};
 if($('#deleteProduce'))$('#deleteProduce').onclick=async()=>{const id=$('#produceEditId').value,p=produceItems.find(x=>x.id===id);if(!p)return;if(!confirm(`Supprimer définitivement « ${p.name} » ?`))return;if(produceItems.filter(x=>x.id===id).length>1){alert('Identifiant partagé par plusieurs fiches : suppression bloquée. Utilisez Fusionner pour conserver les renseignements.');return;}const photoId=p.photoId||'';produceItems=produceItems.filter(x=>x!==p);hgSet(produceStore,JSON.stringify(produceItems));if(photoId&&window.hgMediaDeletePhoto)try{await window.hgMediaDeletePhoto(photoId)}catch(err){console.warn('Suppression photo',err)}registerProtectedChange();markDirty();viewedProduceId=null;renderProduceFilters();renderProduce();$('#produceDialog').close();if(produceEditorOrigin==='ingredientCatalog'){produceEditorOrigin=null;switchView('ingredientCatalog')}else switchView('produce')};
-if($('#produceForm'))$('#produceForm').onsubmit=async e=>{e.preventDefault();const oldId=$('#produceEditId').value;let p=oldId?produceItems.find(x=>x.id===oldId):null;const map={Name:'name',Category:'category',CatalogCategory:'catalogCategory',Latin:'latinName',Availability:'availability',Season:'season',Description:'description',Benefits:'benefits',Pairings:'pairings',BenefitPairings:'benefitPairings',Preparation:'preparation',Conservation:'conservation',Uses:'uses',Notes:'notes'};if(!p){const name=$('#produceEditName').value.trim();let id=slug(name||`produit-${Date.now()}`);if(produceItems.some(x=>x.id===id))id=`${id}-${Date.now()}`;p=normalizeProduce({id,name});produceItems.push(p)}Object.entries(map).forEach(([suffix,key])=>p[key]=$(`#produceEdit${suffix}`).value.trim());try{await window.hgEncyclopediaRead.persist('produce',produceItems,{read:hgGet,write:hgSet})}catch(err){console.error(err);alert('Enregistrement non confirmé : '+err.message);return}registerProtectedChange();markDirty();renderProduceFilters();renderProduce();$('#produceDialog').close();if(produceEditorOrigin==='ingredientCatalog'){produceEditorOrigin=null;switchView('ingredientCatalog');}else showProduce(p.id)};
+if($('#produceForm'))$('#produceForm').onsubmit=async e=>{e.preventDefault();const oldId=$('#produceEditId').value;let p=oldId?produceItems.find(x=>x.id===oldId):null;const map={Name:'name',Category:'category',CatalogCategory:'catalogCategory',Latin:'latinName',Availability:'availability',Season:'season',Description:'description',Benefits:'benefits',Pairings:'pairings',BenefitPairings:'benefitPairings',Preparation:'preparation',Conservation:'conservation',Uses:'uses',Notes:'notes'};if(!p){const name=$('#produceEditName').value.trim();let id=slug(name||`produit-${Date.now()}`);if(produceItems.some(x=>x.id===id))id=`${id}-${Date.now()}`;p=normalizeProduce({id,name});produceItems.push(p)}Object.entries(map).forEach(([suffix,key])=>p[key]=$(`#produceEdit${suffix}`).value.trim());const master=shoppingCatalogEntries().find(c=>String(c.id)===String(p.catalogId||p.catalogueId||''));if(master)p.catalogCategory=master.group||'';try{await window.hgEncyclopediaRead.persist('produce',produceItems,{read:hgGet,write:hgSet})}catch(err){console.error(err);alert('Enregistrement non confirmé : '+err.message);return}registerProtectedChange();markDirty();renderProduceFilters();renderProduce();$('#produceDialog').close();if(produceEditorOrigin==='ingredientCatalog'){produceEditorOrigin=null;switchView('ingredientCatalog');}else showProduce(p.id)};
 if($('#backFromProduce'))$('#backFromProduce').onclick=()=>switchView(previousProduceView);
 
 
@@ -2575,7 +2564,7 @@ function bindEditableOtherSelect(selector,label){const el=$(selector);if(!el)ret
  let catalog=[];
  const normalizeItem=(x={},migrate=false)=>{const y={...x};delete y._editing;if(migrate&&y.aisle==null){y.aisle=String(y.group||'À classer');y.group=''}else{y.aisle=String(y.aisle||'À classer');y.group=String(y.group||'')}return y};
  const load=()=>{try{const raw=hgGet(STORE),saved=raw?JSON.parse(raw):null;if(Array.isArray(saved)){const needsMigration=saved.some(x=>x.aisle==null);catalog=saved.map(x=>normalizeItem(x,true));if(needsMigration)hgSet(STORE,JSON.stringify(catalog));return true}catalog=source.map(x=>normalizeItem(x,true));return false}catch(err){console.error('Lecture Catalogue',err);catalog=[];return false}};
- const save=()=>{const stable=catalog.map(x=>normalizeItem(x));catalog=stable;hgSet(STORE,JSON.stringify(stable));registerProtectedChange();markDirty()};
+ const save=()=>{const stable=catalog.map(x=>normalizeItem(x));catalog=stable;hgSet(STORE,JSON.stringify(stable));hgSyncCatalogCategories(stable);registerProtectedChange();markDirty()};
  const unique=field=>[...new Set(catalog.map(x=>String(x[field]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
  const listValues=field=>[...new Set([...unique(field),...(extraLists[field]||[])])].sort((a,b)=>a.localeCompare(b,'fr'));
  const aisles=()=>listValues('aisle'),groups=()=>listValues('group'),names=()=>unique('name');
@@ -3128,7 +3117,7 @@ function bindEditableOtherSelect(selector,label){const el=$(selector);if(!el)ret
  function detail(id){chosen=id;const x=item();if(!x)return;if(x.recipe)return showPreparation(x.recipe);get('hgEncyEdit').hidden=false;get('hgEncyDeleteDetail').hidden=!!x.recipe;get('hgEncyDeleteDetail').textContent=(x.catalogId||x.catalogueId||x.catalogue||x.id.startsWith('catalog:'))?'Dissocier':'Supprimer';const detailNames={...names};if(active==='dairyPasta'){detailNames.part='Origine / type de pâte';detailNames.season='Variété / fabrication'}if(active==='baking'){detailNames.part='Type de préparation';detailNames.season='Levée / cuisson'}const sections=Object.entries(detailNames).filter(([k])=>k!=='category'&&x[k]).map(([k,n])=>`<section class="hg-ency-block"><h3>${esc(k==='season'&&(active==='meat'||active==='fish')?'Localisation':n)}</h3><p style="white-space:pre-wrap">${esc(x[k])}</p></section>`).join('');
   const linkedCatalog=x.catalogue||catalog().find(c=>(x.catalogId&&c.id===x.catalogId)||(x.catalogueId&&c.id===x.catalogueId)||clean(c.name)===clean(x.name));
  const sharedPhoto=(x.image||x.photo||linkedCatalog?.image||'');
- const sharedPhotoHtml=sharedPhoto?`<img src="${esc(sharedPhoto)}" alt="Photo de ${esc(x.name)}">`:'';
+ const sharedPhotoHtml=x.photoId?`<img data-photo-id="${esc(x.photoId)}" alt="Photo de ${esc(x.name)}">`:sharedPhoto?`<img src="${esc(sharedPhoto)}" alt="Photo de ${esc(x.name)}">`:'';
  const ingredients=Array.isArray(x.ingredients)&&x.ingredients.length?`<section class="hg-ency-block"><h3>Ingrédients de la recette source</h3><p>${x.ingredients.map(i=>esc(Array.isArray(i)?i.filter(v=>v!==null&&v!=='').join(' '):String(i))).join(' · ')}</p></section>`:'';
   get('hgEncyDetailContent').innerHTML=`<div class="herb-detail-head hg-herb-compact-head"><div class="hg-herb-heading-text"><div class="meta">${esc(x.category||'')}</div><h2>${esc(x.name)}</h2></div><div class="hg-ency-photo">${sharedPhotoHtml}</div></div>${hgSharedDetailRows([['Nom',x.name],['Catégorie',x.category],...Object.entries(detailNames).filter(([k])=>k!=='category').map(([k,n])=>[k==='season'&&(active==='meat'||active==='fish')?'Localisation':n,x[k]]),['Catégorie Catalogue',linkedCatalog?.group],['Rayon',linkedCatalog?.aisle]])}${ingredients}${x.sourceRecipeId?'<p class="muted">Recette originale conservée dans Recettes.</p>':''}`;
   hgSharedExtraButtons(get('hgEncyDetailContent').querySelector('.herb-detail-head'),x.name,'hgEncyclopediaDetail');
@@ -3147,6 +3136,7 @@ function bindEditableOtherSelect(selector,label){const el=$(selector);if(!el)ret
    controls.querySelector('[data-hg-ency-photo-remove]').onclick=()=>{if(confirm('Supprimer la photo du Catalogue pour « '+x.name+' » ?'))savePhoto('','')};
   }
 
+  window.hgMediaHydrate?.(get('hgEncyDetailContent'));
   switchView('hgEncyclopediaDetail',{top:true})
  }
  // v78 : catégories dynamiques, reprise de la catégorie du Catalogue et « Autre… ».
@@ -3352,6 +3342,7 @@ function hgAssociateFromCatalog(article,ask=true,chosenKind=null,openAfter=true)
   else item.category=article.group||'';
   rows.push(item);
  }else if(!item.catalogId){item.catalogId=article.id;}
+ item[['herbs','produce'].includes(kind)?'catalogCategory':'category']=article.group||'';
  try{hgSet(store,JSON.stringify(saved));if(kind==='produce')produceItems=saved;else if(kind==='herbs')herbs=saved;window.dispatchEvent(new CustomEvent('hg:encyclopedia-linked',{detail:{kind}}));registerProtectedChange();markDirty()}catch(e){console.error(e);alert('Impossible d’enregistrer le lien : vérifiez votre sauvegarde.');return;}
  // Ouvrir directement la fiche, sans troisième confirmation.
  const openEditor=()=>{
@@ -3474,12 +3465,24 @@ function hgEncyVisibleRow(kind,row,ex){
  return !id||!(ex[kind]||[]).some(v=>String(v)===String(id));
 }
 // Copier les champs documentaires sans écraser les valeurs déjà renseignées.
+function hgSyncCatalogCategories(catalogRows){
+ const byId=new Map(catalogRows.map(c=>[String(c.id),c]));
+ const ex=hgAssocRead('hg-encyclopedias-unlinked-v83',{});
+ for(const [key,kinds] of [['hg-herbs-spices-v28',['herbs']],['hg-fruits-vegetables-v282',['produce']],['hg-encyclopedias-v1',HG_ASSOC_CHOICES.map(x=>x[0]).filter(k=>!['herbs','produce'].includes(k))]]){
+  const data=hgAssocRead(key,null);if(!data)continue;const changed=[];
+  for(const kind of kinds){const rows=Array.isArray(data)?data:data[kind];if(!Array.isArray(rows))continue;let dirty=false;
+   for(const row of rows){if(!hgEncyVisibleRow(kind,row,ex))continue;const id=String(row.catalogId||row.catalogueId||String(row.id||'').replace(/^catalog[:-]/,'').replace(new RegExp('^ency-'+kind+'-'),''));const c=byId.get(id);if(!c)continue;const field=['herbs','produce'].includes(kind)?'catalogCategory':'category';if(row[field]!==String(c.group||'')){row[field]=String(c.group||'');dirty=true;}}
+   if(dirty)changed.push(kind);
+  }
+  if(changed.length){hgSet(key,JSON.stringify(data));if(changed.includes('herbs'))herbs=data;if(changed.includes('produce'))produceItems=data;for(const kind of changed)window.dispatchEvent(new CustomEvent('hg:encyclopedia-linked',{detail:{kind}}));}
+ }
+}
 function hgTransferEncyDetails(article,fromKinds,toKind){
  const key=k=>k==='produce'?'hg-fruits-vegetables-v282':k==='herbs'?'hg-herbs-spices-v28':'hg-encyclopedias-v1';
  const read=k=>hgAssocRead(key(k),k==='produce'||k==='herbs'?[]:{});
  const rows=(data,k)=>k==='produce'||k==='herbs'?data:data[k];
  const matches=(x,k)=>x&&(x.catalogId===article.id||x.catalogueId===article.id||x.id==='catalog:'+article.id||x.id==='catalog-'+article.id||x.id==='ency-'+k+'-'+article.id);
- const missing=v=>v===undefined||v===null||String(v).trim()===''||String(v).trim().toLowerCase()==='non renseigné';
+ const missing=v=>v===undefined||v===null||String(v).trim()===''||['non renseigné','-','–','—'].includes(String(v).trim().toLowerCase());
  const destination=read(toKind),destRows=rows(destination,toKind);
  if(!Array.isArray(destRows))throw new Error('Encyclopédie de destination indisponible');
  const targets=destRows.filter(x=>matches(x,toKind));
@@ -3490,6 +3493,7 @@ function hgTransferEncyDetails(article,fromKinds,toKind){
   if(!Array.isArray(sourceRows))throw new Error('Encyclopédie source indisponible : '+kind);
   const sources=sourceRows.filter(x=>matches(x,kind));
   if(sources.length!==1)throw new Error('Identifiant ambigu ou fiche source absente : '+article.name+' ('+kind+')');
+  for(const field of ['image','photo','photoId','filename','imageUrl'])if(missing(target[field])&&!missing(sources[0][field]))target[field]=sources[0][field];
   for(const [field,value] of Object.entries(sources[0])){
    if(['id','catalogId','catalogueId','catalogue','name','category','catalogCategory','image','filename','photo','photoId','notes'].includes(field)||missing(value))continue;
    if(missing(target[field]))target[field]=value;
@@ -3504,7 +3508,7 @@ function hgTransferEncyDetails(article,fromKinds,toKind){
   const appendix='Informations conservées lors de la mutation :\n'+differences.join('\n');
   target.notes=[missing(target.notes)?'':target.notes,appendix].filter(Boolean).join('\n\n');
  }
- hgSet(key(toKind),JSON.stringify(destination));
+ hgSet(key(toKind),JSON.stringify(destination));if(toKind==='herbs')herbs=destination;if(toKind==='produce')produceItems=destination;
  window.dispatchEvent(new CustomEvent('hg:encyclopedia-linked',{detail:{kind:toKind}}));
 }
 // Mutation contrôlée depuis une fiche du Catalogue : sauvegarde, copie, puis dissociation.
@@ -3717,51 +3721,6 @@ for(const [module,kind,get,fields] of specs){let rows=[];try{rows=get()||[]}catc
  window.hgRenderPending=render;
 })();
 
-// v3.0.102 — contrôle ciblé des noms avec « / », lancé uniquement à la demande.
-// Ne modifie jamais les recettes ni les quantités ; une vérification est une action explicite.
-(function(){
- const key='hg-slash-recipe-reviewed-v1';
- const button=document.getElementById('hgSlashScan'),reset=document.getElementById('hgSlashReset');
- const status=document.getElementById('hgSlashStatus'),results=document.getElementById('hgSlashResults');
- if(!button||!results)return;
- let matches=[];
- function reviewed(){try{const value=JSON.parse(hgGet(key)||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{}}catch{return {}}}
- function scan(){
-  const catalog=shoppingCatalogEntries().filter(x=>x.id&&String(x.name||'').includes('/'));
-  const byId=new Map(catalog.map(x=>[String(x.id),x]));
-  const byName=new Map(catalog.map(x=>[norm(x.name),x]));
-  const checked=reviewed();matches=[];
-  for(const recipe of recipes){
-   const found=[];
-   (recipe.ingredients||[]).forEach((ingredient,i)=>{
-    if(!Array.isArray(ingredient))return;
-    const id=String((recipe.ingredientCatalogIds||[])[i]||'');
-    // Identifiant d'abord ; correspondance exacte du nom seulement pour les anciens liens absents.
-    const item=byId.get(id)||(!id?byName.get(norm(ingredient[0]||'')):null);
-    if(item)found.push({item,quantity:ingredient[1],unit:ingredient[2],index:i});
-   });
-   if(found.length)matches.push({recipe,found});
-  }
-  render(checked,catalog.length);
- }
- function render(checked,catalogCount){
-  const todo=matches.filter(x=>!checked[String(x.recipe.id)]);
-  status.textContent=`${catalogCount} nom${catalogCount!==1?'s':''} avec / dans le Catalogue · ${matches.length} recette${matches.length!==1?'s':''} liée${matches.length!==1?'s':''} · ${todo.length} à vérifier`;
-  results.innerHTML=todo.map((x,i)=>`<div class="pending-row"><div class="pending-info"><strong>${esc(x.recipe.title||'Recette sans titre')}</strong><small>${x.found.map(f=>`${esc(f.item.name)} — ${esc(String(f.quantity??''))} ${esc(String(f.unit??''))||'(unité vide)'}`).join(' ; ')}</small></div><div class="button-row"><button type="button" data-slash-open="${i}">Ouvrir</button><button type="button" data-slash-verify="${i}">Vérifié ✓</button></div></div>`).join('')||'<div class="pending-empty">Aucune recette restant à vérifier.</div>';
-  results.querySelectorAll('[data-slash-open]').forEach(b=>b.onclick=()=>openRecipe(todo[Number(b.dataset.slashOpen)].recipe.id));
-  results.querySelectorAll('[data-slash-verify]').forEach(b=>b.onclick=()=>{
-   const item=todo[Number(b.dataset.slashVerify)];if(!item)return;
-   const next=reviewed();next[String(item.recipe.id)]=true;
-   hgSet(key,JSON.stringify(next)).then(()=>render(next,catalogCount)).catch(e=>{console.error(e);alert('Vérification non enregistrée.');});
-  });
- }
- button.addEventListener('click',scan);
- reset.addEventListener('click',()=>{
-  if(!confirm('Réafficher toutes les recettes contenant un nom avec /, y compris celles déjà vérifiées ?'))return;
-  hgSet(key,'{}').then(scan).catch(e=>{console.error(e);alert('Réinitialisation impossible.');});
- });
-})();
-
 // Diagnostic à la demande : aucune analyse globale au chargement.
 document.getElementById("recipeIngredientCheck")?.addEventListener("click",recipeIngredientDiagnostic);
 // v3.0.11 : proposer l'association au Catalogue dès qu'une ligne est saisie.
@@ -3863,7 +3822,7 @@ document.getElementById("recipeIngredientCheck")?.addEventListener("click",recip
      };
      suggestions.append(other);
     }
-    suggestions.hidden=false;
+    suggestions.hidden=false;window.hgPlaceChoices?.(input,suggestions);
    }
    input.addEventListener('input',suggest);
    input.addEventListener('focus',()=>{if(input.value&&!selectedId)suggest()});
@@ -3900,11 +3859,13 @@ document.getElementById("recipeIngredientCheck")?.addEventListener("click",recip
 window.hgPlaceChoices=function(anchor,panel){
  const r=anchor.getBoundingClientRect(),v=window.visualViewport;
  const top=v?.offsetTop||0,left=v?.offsetLeft||0,bottom=top+(v?.height||window.innerHeight),right=left+(v?.width||window.innerWidth);
- const below=bottom-r.bottom-8,above=r.top-top-8,up=below<Math.min(180,above);
- const height=Math.max(40,Math.min(250,up?above:below));
- Object.assign(panel.style,{position:'fixed',left:Math.max(left+4,Math.min(r.left,right-100))+'px',right:'auto',width:Math.min(r.width,right-left-8)+'px',top:up?'auto':Math.max(top+4,r.bottom+2)+'px',bottom:up?Math.max(0,window.innerHeight-r.top+2)+'px':'auto',maxHeight:height+'px',zIndex:'1200'});
+ const below=Math.max(0,bottom-r.bottom-8),above=Math.max(0,r.top-top-8),up=below<Math.min(180,above);
+ const room=up?above:below, height=Math.max(36,Math.min(250,room));
+ const width=Math.max(36,Math.min(r.width,right-left-8));
+ const y=Math.max(top+4,Math.min(bottom-height-4,up?r.top-height-4:r.bottom+4));
+ Object.assign(panel.style,{position:'fixed',left:Math.max(left+4,Math.min(r.left,right-width-4))+'px',right:'auto',width:width+'px',top:y+'px',bottom:'auto',maxHeight:height+'px',boxSizing:'border-box',overflowY:'auto',zIndex:'1200'});
 };
-function hgRepositionChoices(){document.querySelectorAll('.hg-search-select-options:not([hidden]),.hg-filter-combo.hg-open .hg-filter-options').forEach(p=>{const a=p.parentElement.querySelector('input');if(a&&a.getClientRects().length)window.hgPlaceChoices(a,p);});}
+function hgRepositionChoices(){document.querySelectorAll('.hg-search-select-options:not([hidden]),.hg-filter-combo.hg-open .hg-filter-options,.hg-bulk-suggestions:not([hidden]),.hg-touch-choice-list.open').forEach(p=>{const a=p.parentElement.querySelector('input');if(a&&a.getClientRects().length)window.hgPlaceChoices(a,p);});}
 window.visualViewport?.addEventListener('resize',hgRepositionChoices);window.visualViewport?.addEventListener('scroll',hgRepositionChoices);window.addEventListener('resize',hgRepositionChoices);document.addEventListener('scroll',hgRepositionChoices,true);
 /* v2.9.8.12.34 — Recherche clavier dans les listes longues, sans changer leurs valeurs. */
 (()=>{
