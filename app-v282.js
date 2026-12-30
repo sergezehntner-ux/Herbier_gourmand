@@ -122,7 +122,7 @@ function rememberScroll(view=activeViewId()){viewScrollPositions[view]=scrollY}
 function restoreScroll(view){requestAnimationFrame(()=>scrollTo(0,viewScrollPositions[view]||0))}
 function restoreScrollStable(view,y){const target=Math.max(0,Number(y)||0);viewScrollPositions[view]=target;requestAnimationFrame(()=>requestAnimationFrame(()=>scrollTo(0,target)));setTimeout(()=>scrollTo(0,target),120)}
 function keepScroll(action,view=activeViewId()){const y=scrollY;action();requestAnimationFrame(()=>scrollTo(0,y));viewScrollPositions[view]=y}
-function switchView(id,{top=false}={}){const from=activeViewId();if(from!==id)rememberScroll(from);$$('.view').forEach(v=>v.classList.toggle('active',v.id===id));$$('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(top)viewScrollPositions[id]=0;restoreScroll(id);updateWakeLock(id);}
+function switchView(id,{top=false}={}){const from=activeViewId();if(from!==id)rememberScroll(from);$$('.view').forEach(v=>v.classList.toggle('active',v.id===id));$$('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));if(top)viewScrollPositions[id]=0;restoreScroll(id);updateWakeLock(id);if(id==='more'&&from!==id)window.hgPhotoPendingRefresh?.();}
 // v3.0.59 — Retour Samsung : gérer le retour dans la page, sans fermer l’application.
 (function hgInstallAndroidBack(){
   if(!window.history||!window.history.pushState)return;
@@ -2856,6 +2856,7 @@ function bindEditableOtherSelect(selector,label){const el=$(selector);if(!el)ret
   }else{for(const article of catalog)if(bulkSelected.has(article.id))article[field]=value;save();}
   bulkDialog.close();render();alert(`${ids.length} produit(s) mis à jour. La sélection est conservée pour une autre opération.`);
  });
+ window.hgPhotoCatalogOpen=(id)=>{load();const x=catalog.find(v=>String(v.id)===String(id));if(!x)return;for(const key of ['ingredientCatalogAisle','ingredientCatalogGroup','ingredientCatalogPhotoFilter','ingredientCatalogEncyclopedia'])$('#'+key).value='';$('#ingredientCatalogSearch').value=x.name;switchView('ingredientCatalog',{top:true});render();};
  let catalogSearchTimer;$('#ingredientCatalogSearch')?.addEventListener('input',()=>{clearTimeout(catalogSearchTimer);catalogSearchTimer=setTimeout(render,160)});
  $('#ingredientCatalogPhotoFilter')?.addEventListener('change',render);
  $('#ingredientCatalogAisle')?.addEventListener('change',render);
@@ -3229,7 +3230,7 @@ function bindEditableOtherSelect(selector,label){const el=$(selector);if(!el)ret
  get('hgEncyDeletePermanent').onclick=()=>{if(editing)deleteEncyclopediaItem(editing,true)};
  get('hgEncyDeleteDetail').onclick=()=>{if(chosen)deleteEncyclopediaItem(chosen)};
  get('hgEncyClose').onclick=get('hgEncyCancel').onclick=()=>get('hgEncyDialog').close();
- get('hgEncyBack').onclick=()=>switchView('library',{top:true});get('hgEncyDetailBack').onclick=back;
+ get('hgEncyBack').onclick=()=>switchView('library',{top:true});get('hgEncyDetailBack').onclick=()=>{if(window.hgPhotoPendingOrigin){window.hgPhotoPendingOrigin=false;switchView('more')}else back()};
  get('hgEncyAdd').onclick=()=>{if(condimentMode==='preparations'){openEncyclopediaPreparation(active);if(active==='condiments'){ensureSelectValue(document.getElementById('recipeCategory'),'Sauce');document.getElementById('recipeCategory').value='Sauce';}}else edit()};get('hgEncyEdit').onclick=()=>edit(chosen);
  get('hgCondimentProducts').onclick=()=>{condimentMode='products';chosen=null;showMode();render()};
  get('hgCondimentPreparations').onclick=()=>{condimentMode='preparations';chosen=null;showMode();render()};
@@ -3290,6 +3291,8 @@ function bindEditableOtherSelect(selector,label){const el=$(selector);if(!el)ret
  // v3.0.44 : construire la vue une seule fois par impression (au lieu d'une fois par fiche).
  get('hgEncyPrintList').onclick=()=>{const byId=new Map(sourceItems().map(x=>[String(x.id),x]));const rows=[...get('hgEncyList').querySelectorAll('[data-id]')].map(b=>byId.get(b.dataset.id)).filter(Boolean);if(!rows.length)return alert('Aucune fiche à imprimer.');hgPrintInline(labels[active],`<h1>${esc(labels[active])}</h1><p>${rows.length} fiche(s)</p>`+rows.map(x=>`<div class="day"><h2>${esc(x.name)}</h2><p>${esc(x.category||'')}</p><p>${esc(x.uses||x.description||'')}</p></div>`).join(''))};
  document.querySelectorAll('[data-encyclopedia]').forEach(b=>b.onclick=()=>open(b.dataset.encyclopedia));
+ window.hgPhotoEncyRows=kind=>{const a=active,m=condimentMode;try{active=kind;condimentMode='products';return sourceItems()}finally{active=a;condimentMode=m}};
+ window.addEventListener('hg:photo-ency-open',e=>{const {kind,id}=e.detail;open(kind);detail(id)});
  window.addEventListener('hg:encyclopedia-edit-target',e=>{const {kind,id}=e.detail||{};if(!labels[kind])return;open(kind);edit(id);window.hgMarkEncyPending?.('hgEncyDialog');});
  window.addEventListener('hg:encyclopedia-linked',e=>{if(labels[e.detail?.kind]){try{const latest=JSON.parse(hgGet(STORE)||'{}');if(Array.isArray(latest[e.detail.kind]))db[e.detail.kind]=latest[e.detail.kind]}catch(err){console.error(err)}}});
  window.addEventListener('hg:recipe-saved',e=>{if(!get('hgEncyclopedia').classList.contains('hidden')){const kind=e.detail?.encyclopediaPreparation;if(kind===active||!kind||active==='condiments'){if(kind===active)condimentMode='preparations';showMode();render();}}});
@@ -3928,3 +3931,20 @@ function hgHomeManage(productId='',prepId=''){if(READONLY)return;const products=
 document.addEventListener('click',e=>{const b=e.target.closest('[data-home-product]');if(b)hgHomeManage(b.closest('[data-catalog-id]').dataset.catalogId);});
 document.getElementById('hgHomeManage')?.addEventListener('click',()=>hgHomeManage());
 document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const id=$('#recipeId').value;if(!id||!hgHomePreparations().some(r=>r.id===id))return alert('Enregistre d’abord une préparation culinaire.');hgHomeManage('',id);});
+
+// v3.1.29 — audit photo indépendant, sans écriture dans les fiches.
+(()=>{
+ const el=id=>document.getElementById(id);
+ const panel=el('pendingPhotoPanel'),toggle=el('pendingPhotoToggle');if(!panel||!toggle)return;
+ let generation=0,missing=[],running=false;
+ const groups=['Catalogue',...HG_ASSOC_CHOICES.map(x=>x[1]),'Recettes'];
+ const checkImage=src=>new Promise(resolve=>{if(!src)return resolve(false);const img=new Image();let done=false;const finish=v=>{if(done)return;done=true;clearTimeout(timer);img.onload=img.onerror=null;resolve(v)};const timer=setTimeout(()=>finish(null),12000);img.onload=()=>finish(img.naturalWidth>0);img.onerror=()=>finish(false);img.src=src;});
+ function draw(){const group=el('pendingPhotoGroup').value,q=norm(el('pendingPhotoSearch').value);const rows=missing.filter(x=>(!group||x.group===group)&&(!q||norm(x.name).includes(q)));el('pendingPhotoSummary').innerHTML=groups.map(g=>`<button type="button" data-group="${esc(g)}">${esc(g)} : ${missing.filter(x=>x.group===g).length}</button>`).join('');el('pendingPhotoSummary').querySelectorAll('button').forEach(b=>b.onclick=()=>{el('pendingPhotoGroup').value=b.dataset.group;draw()});el('pendingPhotoList').innerHTML=rows.map((x,i)=>`<div class="pending-row"><div class="pending-info"><strong>${esc(x.name)}</strong><small>${esc(x.group)}</small></div><button type="button" data-open="${i}">Ouvrir</button></div>`).join('')||'<p class="muted">Aucune photo manquante dans cette sélection.</p>';el('pendingPhotoList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{const x=rows[+b.dataset.open];window.hgPhotoPendingOrigin=x.kind.startsWith('ency:');if(x.kind==='catalog')window.hgPhotoCatalogOpen(x.id);else if(x.kind==='recipe')showRecipe(x.id,'more');else if(x.kind==='herb')showHerb(x.id,'more');else if(x.kind==='produce')showProduce(x.id,'more');else window.dispatchEvent(new CustomEvent('hg:photo-ency-open',{detail:{kind:x.kind.slice(5),id:x.id}}));});}
+ async function scan(){const token=++generation;running=true;el('pendingPhotoStatus').textContent='Vérification des photos…';const candidates=[],catalog=shoppingCatalogEntries(),ex=hgAssocRead('hg-encyclopedias-unlinked-v83',{});const byId=new Map(catalog.map(c=>[String(c.id),c]));const add=(group,kind,x,src='',pid='')=>candidates.push({group,kind,id:String(x.id),name:String(x.title||x.name),src,pid});
+ for(const c of catalog)add('Catalogue','catalog',c,c.image);
+ for(const r of recipes)add('Recettes','recipe',r,'',r.photoId);
+ for(const [kind,label] of HG_ASSOC_CHOICES){if(kind==='herbs'||kind==='produce'){const k=kind==='herbs'?'herb':'produce';for(const x of (k==='herb'?herbs:produceItems))if(hgEncyVisibleRow(kind,x,ex))add(label,k,x,x.photoHidden?'':window.hgMediaCatalogPhoto?.(k,x.id),x.photoId);}else for(const x of (window.hgPhotoEncyRows?.(kind)||[])){const c=x.catalogue||byId.get(String(x.catalogId||x.catalogueId||''))||catalog.find(c=>norm(c.name)===norm(x.name));add(label,'ency:'+kind,x,x.image||x.photo||c?.image,x.photoId);}}
+ const found=[],cache=new Map();let next=0,unknown=0;async function worker(){while(next<candidates.length&&token===generation){const x=candidates[next++];const key=x.pid?'id:'+x.pid:x.src;let promise=cache.get(key);if(!promise){promise=x.pid?window.hgMediaPhotoSource(x.pid).then(checkImage).catch(()=>null):checkImage(x.src);cache.set(key,promise)}const ok=await promise;if(ok===false)found.push(x);else if(ok===null)unknown++;}}
+ await Promise.all(Array.from({length:8},worker));if(token!==generation)return;running=false;missing=found.sort((a,b)=>a.name.localeCompare(b.name,'fr'));toggle.textContent='Photo manquante ('+missing.length+')';el('pendingPhotoStatus').textContent=missing.length+' fiche(s) sans photo'+(unknown?' · '+unknown+' vérification(s) indéterminée(s)':'');draw();}
+ el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
+})();
