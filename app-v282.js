@@ -9,7 +9,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.25';
+const APP_VERSION='3.1.26';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -76,10 +76,11 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31024', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31026', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
+  const correctedSpecial=recipes.some(r=>hgDefaultRecipeSpecial(r.special)!==r.special);
   recipes=recipes.map(normalizeRecipe);
   // Corriger les unités structurées [nom, quantité, unité] sans toucher aux noms,
   // aux quantités, ni aux identifiants du Catalogue. Sauvegarder une seule fois.
@@ -92,7 +93,7 @@ async function init(){
       if(updated!==unit){ingredient[2]=updated;correctedUnits++}
     }
   }
-  if(correctedUnits)saveRecipes();
+  if(correctedUnits||correctedSpecial)saveRecipes();
   // Phase C : compléter uniquement les valeurs Effort/Difficulté non définies.
   // Exécution unique sur les données existantes, conservant toutes les autres propriétés.
   if(stored){
@@ -238,7 +239,8 @@ $$('nav button').forEach(b=>b.onclick=()=>requestMainView(b.dataset.view));
 $$('[data-go]').forEach(b=>b.onclick=()=>requestMainView(b.dataset.go));
 /* Ouverture du Catalogue raccordée directement dans le module Catalogue ci-dessous. */
 function slug(s){return (norm(s).replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'')||'recette')+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
-function normalizeRecipe(r){return {id:String(r.id||r.uid||slug(r.title||r.name||'recette')),title:hgHomeTitle(r.title||r.name||'Recette sans titre',r.encyclopediaPreparation),category:r.category||'Importée',encyclopediaPreparation:r.encyclopediaPreparation||'',encyclopediaDetached:!!r.encyclopediaDetached,catalogId:r.catalogId||'',isEncyclopediaPreparation:!!r.isEncyclopediaPreparation,time:Number(r.time)||0,servings:Number(r.servings)||4,ingredients:Array.isArray(r.ingredients)?r.ingredients:[],ingredientCatalogIds:Array.isArray(r.ingredientCatalogIds)?r.ingredientCatalogIds:[],steps:Array.isArray(r.steps)?r.steps:[],avecViande:!!r.avecViande,type:r.type||(r.avecViande?'viande':''),effort:r.effort||'',difficulty:r.difficulty||'',special:r.special||'',temperature:r.temperature||'les-deux',season:r.season||'toute-annee',period:['chaude','froide'].includes(r.period)?r.period:'indifferente',tags:Array.isArray(r.tags)?r.tags:[],source:r.source||'',notes:r.notes||'',paprikaUid:r.paprikaUid||r.uid||'',complementRecipeIds:Array.isArray(r.complementRecipeIds)?r.complementRecipeIds.map(String):[],homeReplacements:Array.isArray(r.homeReplacements)?r.homeReplacements:[],complementText:r.complementText||'',leftoverIdeas:r.leftoverIdeas||'',cookedDates:Array.isArray(r.cookedDates)?[...new Set(r.cookedDates.filter(Boolean))]:[],favorite:Boolean(r.favorite),cookingComments:Array.isArray(r.cookingComments)?r.cookingComments.filter(x=>x&&x.text).map(x=>({date:x.date||'',text:String(x.text)})):[],photoId:String(r.photoId||'')};}
+function hgDefaultRecipeSpecial(v){return v==null||typeof v==='string'&&(!v.trim()||/^non renseigné$/i.test(v.trim()))?'standard':v}
+function normalizeRecipe(r){return {id:String(r.id||r.uid||slug(r.title||r.name||'recette')),title:hgHomeTitle(r.title||r.name||'Recette sans titre',r.encyclopediaPreparation),category:r.category||'Importée',encyclopediaPreparation:r.encyclopediaPreparation||'',encyclopediaDetached:!!r.encyclopediaDetached,catalogId:r.catalogId||'',isEncyclopediaPreparation:!!r.isEncyclopediaPreparation,time:Number(r.time)||0,servings:Number(r.servings)||4,ingredients:Array.isArray(r.ingredients)?r.ingredients:[],ingredientCatalogIds:Array.isArray(r.ingredientCatalogIds)?r.ingredientCatalogIds:[],steps:Array.isArray(r.steps)?r.steps:[],avecViande:!!r.avecViande,type:r.type||(r.avecViande?'viande':''),effort:r.effort||'',difficulty:r.difficulty||'',special:hgDefaultRecipeSpecial(r.special),temperature:r.temperature||'les-deux',season:r.season||'toute-annee',period:['chaude','froide'].includes(r.period)?r.period:'indifferente',tags:Array.isArray(r.tags)?r.tags:[],source:r.source||'',notes:r.notes||'',paprikaUid:r.paprikaUid||r.uid||'',complementRecipeIds:Array.isArray(r.complementRecipeIds)?r.complementRecipeIds.map(String):[],homeReplacements:Array.isArray(r.homeReplacements)?r.homeReplacements:[],complementText:r.complementText||'',leftoverIdeas:r.leftoverIdeas||'',cookedDates:Array.isArray(r.cookedDates)?[...new Set(r.cookedDates.filter(Boolean))]:[],favorite:Boolean(r.favorite),cookingComments:Array.isArray(r.cookingComments)?r.cookingComments.filter(x=>x&&x.text).map(x=>({date:x.date||'',text:String(x.text)})):[],photoId:String(r.photoId||'')};}
 // v2.9.8.12.21 — Association manuelle locale, sans analyse globale.
 let recipeIngredientLinks=[];
 // v3.0.13 — Saisie structurée, exclusivement depuis le Catalogue.
