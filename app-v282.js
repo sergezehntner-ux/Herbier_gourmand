@@ -10,7 +10,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.43';
+const APP_VERSION='3.1.44';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -77,7 +77,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31043', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31044', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -1282,12 +1282,34 @@ function printDocument(title,body){
  const launch=()=>{try{window.print()}catch(e){console.error('Impression',e);alert('Impossible de lancer l’impression dans ce navigateur.')}};
  root.querySelector('#hgPrintBack').onclick=cleanup;
  root.querySelector('#hgPrintAgain').onclick=launch;
- requestAnimationFrame(()=>requestAnimationFrame(()=>{if(root.isConnected)launch()}));
+ const ready=root.querySelector('.hg-gourmet')?Promise.all([...root.querySelectorAll('img')].map(img=>img.decode().catch(()=>{}))):Promise.resolve();
+ ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(root.isConnected)launch()})));
 }
 function hgPrintRecipeMeta(r,p){return `${esc(p)} portions · ${esc(r.category)} · ${esc(recipeTypeLabel(r.type))} · ${esc(recipeEffortLabel(r.effort))} · ${esc(recipeDifficultyLabel(r.difficulty))}`}
 function hgPrintRecipeColumns(r,p,headings){return `<div class="columns"><section>${headings?'<h2>Ingrédients</h2>':''}<ul>${ingredientRowsMarkup(scaledIngredientRows(r,p))}${hgSeasoningMarkup(r)}</ul></section><section>${headings?'<h2>Préparation</h2>':''}<ol>${stepRowsMarkup(r.steps||[])}</ol></section></div>`}
 function printRecipe(r,people=null){if(!r)return;const p=people||r.servings;const linked=[...new Set(r.complementRecipeIds||[])].map(id=>recipes.find(x=>x.id===id)).filter(x=>x&&x.id!==r.id);const sides=linked.length?`<hr class="print-divider"><h2>Accompagnements</h2>${linked.map((side,i)=>`<div class="print-side-recipe">${i?'<hr class="print-divider">':''}<h2>${esc(side.title)}</h2><p class="print-recipe-meta">${hgPrintRecipeMeta(side,p)}</p>${hgPrintRecipeColumns(side,p,false)}</div>`).join('')}`:'';const body=`<h1>${esc(r.title)}</h1><p class="print-recipe-meta">${hgPrintRecipeMeta(r,p)}</p>${hgPrintRecipeColumns(r,p,true)}${sides}`;printDocument(r.title,body)}
 $('#printPlan').onclick=()=>{const week=plan.filter(x=>x.date>=currentWeekStart&&x.date<=addDaysISO(currentWeekStart,6));if(!week.length)return alert('Aucun planning.');const body=`<h1>Calendrier culinaire — ${esc(weekLabel(currentWeekStart))}</h1>${days.map((d,i)=>{const date=addDaysISO(currentWeekStart,i),ms=week.filter(x=>x.date===date);return ms.length?`<div class="day"><h2>${esc(dateLabel(date))}</h2>${slots.map(slot=>{const matches=ms.filter(x=>x.slot===slot);return matches.length?`<div class="print-meal"><div class="print-meal-label">${esc(slot)}${mealPeople(date,slot)?` — ${mealPeople(date,slot)} pers.`:''}</div><div>${matches.map(m=>{const sides=[...new Set(m.complementRecipeIds||[])].map(id=>recipes.find(x=>x.id===id)).filter(Boolean);return `<div class="print-main">${m.role?`${esc(m.role)} · `:''}${esc(m.isLeftover?(m.leftoverIdea||m.recipe.title):m.recipe.title)}</div>${sides.map(side=>`<div class="print-side">↳ ${esc(side.title)}</div>`).join('')}`}).join('')}</div></div>`:''}).join('')}</div>`:''}).join('')}`;printDocument('Planning',body)};
+// Carte gastronomique : lecture seule du planning courant.
+$('#printGourmet').onclick=async()=>{
+ const week=plan.filter(x=>x.date>=currentWeekStart&&x.date<=addDaysISO(currentWeekStart,6));
+ if(!week.length)return alert('Aucun planning.');
+ const start=currentWeekStart, button=$('#printGourmet');button.disabled=true;
+ try{
+ const rows=await Promise.all(days.map(async(d,i)=>{
+ const date=addDaysISO(start,i),ms=week.filter(x=>x.date===date);
+ const meals=await Promise.all(slots.filter(slot=>ms.some(m=>m.slot===slot)).map(async slot=>{
+ const entries=await Promise.all(ms.filter(m=>m.slot===slot).map(async m=>{
+ const r=recipes.find(x=>x.id===m.recipe.id)||m.recipe;
+ let src='';try{if(r.photoId&&window.hgMediaPhotoSource)src=await window.hgMediaPhotoSource(r.photoId)||'';}catch(e){console.warn('Photo menu',e)}
+ const sides=[...new Set(m.complementRecipeIds||[])].map(id=>recipes.find(x=>x.id===id)).filter(Boolean);
+ return `<div class="hg-gourmet-dish">${src?`<img src="${esc(src)}" alt="">`:''}<div><strong>${esc(m.isLeftover?(m.leftoverIdea||r.title):r.title)}</strong>${sides.map(x=>`<em>${esc(x.title)}</em>`).join('')}</div></div>`;
+ }));return `<section><small>${esc(slot)}</small>${entries.join('')}</section>`;
+ }));return `<article><h3>${esc(dateLabel(date))}</h3><div class="hg-gourmet-meals">${meals.join('')}</div></article>`;
+ }));
+ const css=`<style>#hgPrintRoot .hg-gourmet{box-sizing:border-box;width:100%;max-width:190mm;margin:auto;padding:3mm 4mm;border:1px solid #ad9562;background:#fdfaf2;color:#315541;font-family:Georgia,serif;text-align:center;display:flex;flex-direction:column;gap:0}#hgPrintRoot .hg-gourmet header{background:none;color:inherit;position:static;padding:0 0 2mm;display:block}#hgPrintRoot .hg-gourmet h1{font-size:22pt;margin:0}#hgPrintRoot .hg-gourmet h2{font-size:15pt;margin:2mm 0 0}#hgPrintRoot .hg-gourmet p{margin:1mm 0;color:#80683e}#hgPrintRoot .hg-gourmet article{border-top:1px solid #c9b68d;padding:1mm 0;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}#hgPrintRoot .hg-gourmet h3{font-size:10pt;text-transform:uppercase;color:#80683e;margin:0 0 1mm}#hgPrintRoot .hg-gourmet-meals{display:flex;justify-content:center;gap:2mm}#hgPrintRoot .hg-gourmet-meals section{flex:1;min-width:0;max-width:100%;padding:0;margin:0;border:0;background:none}#hgPrintRoot .hg-gourmet-meals section+section{border-left:1px solid #d8c9a6;padding-left:2mm}#hgPrintRoot .hg-gourmet small{display:block;color:#80683e;font-size:8pt}#hgPrintRoot .hg-gourmet-dish{display:flex;align-items:center;justify-content:center;gap:2mm;font-size:9pt;line-height:1.12;overflow-wrap:anywhere}#hgPrintRoot .hg-gourmet-dish img{width:23mm;height:15mm;object-fit:cover;border-radius:2mm;flex:none}#hgPrintRoot .hg-gourmet-meals section:nth-child(2) img{order:2}#hgPrintRoot .hg-gourmet-dish em{display:block;font-size:8pt;font-weight:normal;margin-top:1mm}#hgPrintRoot .hg-gourmet footer{position:static;background:none;border-top:1px solid #ad9562;color:#315541;font:italic 13pt Georgia;padding:2mm 0 0;margin:0} @media print{#hgPrintRoot .hg-gourmet{height:275mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}#hgPrintRoot .hg-gourmet article{break-inside:avoid}#hgPrintRoot .hg-gourmet.hg-dense .hg-gourmet-dish{font-size:8pt}#hgPrintRoot .hg-gourmet.hg-dense img{width:16mm;height:10mm}}</style>`;
+ printDocument('Menu gourmand',`${css}<div class="hg-gourmet${week.length>14?' hg-dense':''}"><header><h1>Herbier Gourmand</h1><p><i>Les plaisirs de notre table</i></p><h2>Notre semaine gourmande</h2><p>${esc(weekLabel(start))}</p></header>${rows.join('')}<footer>Bon appétit !</footer></div>`);
+ }finally{button.disabled=false;}
+};
 $('#printShopping').onclick=()=>{if(!shopping.length)return alert('Liste vide.');const grouped={};sortedShopping().forEach(x=>(grouped[shoppingGroupKey(x)]??=[]).push(x));printDocument('Courses',`<h1>Liste de courses</h1>${Object.entries(grouped).map(([g,items])=>`<div class="day"><h2>${esc(g)}</h2><ul>${items.map(x=>`<li>☐ ${esc(x.name)}${x.qty?` — ${Math.round(x.qty*100)/100} ${esc(x.unit)}`:''}${shoppingGroupMode==='store'&&x.aisle?` <small>(${esc(x.aisle)})</small>`:''}</li>`).join('')}</ul></div>`).join('')}`)};
 // Stock anti-gaspillage
 function stockLocations(){try{const a=JSON.parse(hgGet(stockLocationStore)||'null');if(Array.isArray(a)&&a.length)return a}catch{}return ['Frigo','Congélateur','Garde-manger','Cave']}
@@ -3983,7 +4005,7 @@ document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const
  el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
 })();
 
-// v3.1.43 — assaisonnements et harmonisation explicite.
+// v3.1.44 — assaisonnements et harmonisation explicite.
 function hgSeasoningMarkup(r){return r.salt||r.pepper?'<li>'+ (r.salt&&r.pepper?'Sel et Poivre':r.salt?'Sel':'Poivre')+'</li>':''}
 function hgMigrateSeasoning(){let changed=0;for(const r of recipes){const removed=[];for(let i=0;i<r.ingredients.length;i++){const [n,q,u]=r.ingredients[i];const name=norm(n);if(!['sel','fleur de sel','poivre','poivre noir','sel et poivre'].includes(name))continue;const unit=norm(u);if(!((q==null||q===''||q===0||q==='0'||norm(q)==='selon gout')&&(!unit||['selon gout','au gout'].includes(unit)) || ['pincee','pincees','prise','prises'].includes(unit)))continue;if(['sel','fleur de sel','sel et poivre'].includes(name))r.salt=true;if(['poivre','poivre noir','sel et poivre'].includes(name))r.pepper=true;removed.push(i);changed++;}if(!removed.length)continue;const gone=new Set(removed);r.ingredients=r.ingredients.filter((_,i)=>!gone.has(i));r.ingredientCatalogIds=r.ingredientCatalogIds.filter((_,i)=>!gone.has(i));r.homeReplacements=(r.homeReplacements||[]).filter(x=>!gone.has(x.index));for(const x of r.homeReplacements)if(Number.isInteger(x.index))x.index-=removed.filter(i=>i<x.index).length;}return changed}
 function hgHarmonisation(){
