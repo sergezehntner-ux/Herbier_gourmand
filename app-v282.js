@@ -10,7 +10,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.39';
+const APP_VERSION='3.1.40';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -77,7 +77,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31039', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31040', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -861,7 +861,7 @@ function reduceMealTransfer(date,slot,remaining,resize=false){
     if(row&&x)next.push({...old,qty});
     if(!x)continue;
     touched.add(x.id);
-    if(!x.checked)x.qty=Math.max(0,Math.round((Number(x.qty||0)+qty-before)*100)/100);
+    if(!x.checked)x.qty=Math.max(0,hgCourseRound(Number(x.qty||0)+qty-before));
     const removed=(x.originRefs||[]).filter(o=>o.date===date&&o.slot===slot&&(!row||!valid.has(o.recipeId)));
     x.originRefs=(x.originRefs||[]).filter(o=>!removed.includes(o));
     x.origins=(x.origins||[]).filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));
@@ -1025,8 +1025,18 @@ function shoppingAssignmentFor(value){const saved=shoppingAssignments(),key=shop
 function normalizeShoppingItem(x={}){const pref=shoppingAssignmentFor(x.name||x.ingredient);return{id:x.id||uid(),name:x.name||x.ingredient||'',qty:x.qty??x.quantite??0,text:x.text||'',unit:x.unit||x.unite||'',store:x.store||x.magasin||pref.store||'',aisle:x.aisle||x.rayon||pref.aisle||'',checked:Boolean(x.checked??x.coche),manual:Boolean(x.manual),manualExplicit:x.manualExplicit===true,origins:Array.isArray(x.origins)?x.origins:Array.isArray(x.sources)?x.sources:Array.isArray(x.origine)?x.origine:[],originRefs:Array.isArray(x.originRefs)?x.originRefs:[],leftoverNoticeKey:x.leftoverNoticeKey||'',photoId:String(x.photoId||''),catalogId:String(x.catalogId||x.catalogueId||'')}}
 function rememberShoppingAssignments(){const saved=shoppingAssignments();shopping.forEach(x=>{if(x.name&&(x.store||x.aisle)){const value={store:x.store||'',aisle:x.aisle||''};saved[shoppingAssignmentKey(x.name)]=value;saved[norm(x.name)]=value}});hgSet(shoppingAssignmentStore,JSON.stringify(saved))}
 function shoppingMatchKey(value){return norm(String(value||'')).replace(/[\u00a0\u202f]/g,' ').replace(/[’‘`´ʼ']/g,'').replace(/[.،,;:()]/g,' ').replace(/[–—-]/g,' ').replace(/\s+/g,' ').trim()}
-function sameShoppingArticle(a,b){return shoppingMatchKey(a?.name)===shoppingMatchKey(b?.name)&&shoppingMatchKey(a?.unit)===shoppingMatchKey(b?.unit)}
-function consolidateShopping(){const out=[];shopping.map(normalizeShoppingItem).forEach(x=>{if(x.leftoverNoticeKey){out.push(x);return}const hit=out.find(y=>!y.leftoverNoticeKey&&sameShoppingArticle(y,x));if(!hit){out.push(x);return}hit.qty=Math.round((Number(hit.qty||0)+Number(x.qty||0))*100)/100;hit.manual=hit.manual||x.manual;hit.manualExplicit=hit.manualExplicit||x.manualExplicit;hit.checked=Boolean(hit.checked&&x.checked);hit.origins=[...new Set([...(hit.origins||[]),...(x.origins||[])])];hit.originRefs=[...(hit.originRefs||[]),...(x.originRefs||[])].filter((v,i,a)=>a.findIndex(z=>z.recipeId===v.recipeId&&z.date===v.date&&z.slot===v.slot)===i);if(!hit.store&&x.store)hit.store=x.store;if(!hit.aisle&&x.aisle)hit.aisle=x.aisle});shopping=out}
+function hgCourseUnit(unit){const u=shoppingMatchKey(unit);const map={mg:['g',.001],g:['g',1],kg:['g',1000],ml:['ml',1],cl:['ml',10],dl:['ml',100],l:['ml',1000],u:['u',1],unite:['u',1],piece:['u',1],pieces:['u',1],prise:['pincée',1],prises:['pincée',1],pincee:['pincée',1],pincees:['pincée',1]};return map[u]||[String(unit||'').trim(),1]}
+function hgCourseRound(q){return Math.round(q*1000000)/1000000}
+function hgCourseCanonical(x){if(x.text)return x;const [unit,f]=hgCourseUnit(x.unit);return {...x,unit,qty:hgCourseRound((Number(x.qty)||0)*f)}}
+function hgCourseName(a,b){return a.catalogId&&b.catalogId?a.catalogId===b.catalogId:shoppingMatchKey(a.name)===shoppingMatchKey(b.name)}
+function sameShoppingArticle(a,b){return hgCourseName(a,b)&&shoppingMatchKey(hgCourseUnit(a.unit)[0])===shoppingMatchKey(hgCourseUnit(b.unit)[0])}
+function hgCoursePlace(a,b){return (!a.store||!b.store||a.store===b.store)&&(!a.aisle||!b.aisle||a.aisle===b.aisle)}
+function hgCourseMemo(x){return !x.text&&!x.unit&&!Number(x.qty)}
+function consolidateShopping(){const ledger=mealTransfers(),out=[],redirect=new Map();let changed=false;
+ for(const rows of Object.values(ledger)){if(!Array.isArray(rows))continue;for(const r of rows){const c=hgCourseCanonical(r);if(c.unit!==r.unit||c.qty!==r.qty){r.unit=c.unit;r.qty=c.qty;changed=true}}}
+ for(const x of shopping.map(normalizeShoppingItem).map(hgCourseCanonical).sort((a,b)=>Number(hgCourseMemo(a))-Number(hgCourseMemo(b)))){if(x.leftoverNoticeKey||x.text){out.push(x);continue}const hit=out.find(y=>!y.leftoverNoticeKey&&!y.text&&y.checked===x.checked&&hgCoursePlace(y,x)&&(sameShoppingArticle(y,x)||(hgCourseMemo(x)&&hgCourseName(y,x))));if(!hit){out.push(x);continue}redirect.set(x.id,hit.id);hit.qty=hgCourseRound(Number(hit.qty||0)+Number(x.qty||0));hit.manual=hit.manual||x.manual;hit.manualExplicit=hit.manualExplicit||x.manualExplicit;hit.origins=[...new Set([...hit.origins,...x.origins])];hit.originRefs=[...hit.originRefs,...x.originRefs].filter((v,i,a)=>a.findIndex(z=>z.recipeId===v.recipeId&&z.date===v.date&&z.slot===v.slot)===i);if(!hit.store)hit.store=x.store;if(!hit.aisle)hit.aisle=x.aisle;if(!hit.catalogId)hit.catalogId=x.catalogId;}
+ for(const rows of Object.values(ledger)){if(!Array.isArray(rows))continue;for(const r of rows){if(redirect.has(r.shoppingId)){r.shoppingId=redirect.get(r.shoppingId);changed=true}}}shopping=out;if(changed)saveMealTransfers(ledger);
+}
 function publishMaVieShoppingStatus(){try{localStorage.setItem('mv-companion-herbier-pending',shopping.some(x=>x&&!x.checked)?'1':'0')}catch(_){}}
 function saveShopping(){shopping=shopping.map(normalizeShoppingItem);consolidateShopping();const ledger=mealTransfers();let pruned=false;for(const [key,rows] of Object.entries(ledger)){if(!Array.isArray(rows))continue;const kept=rows.filter(r=>shopping.some(x=>!x.leftoverNoticeKey&&transferMatchesShopping(r,x)));if(kept.length!==rows.length){pruned=true;if(kept.length)ledger[key]=kept;else delete ledger[key]}}if(pruned)saveMealTransfers(ledger);hgSet(shoppingStore,JSON.stringify(shopping));rememberShoppingAssignments();publishMaVieShoppingStatus();markDirty();if(activeViewId()==='shopping')markSessionDirty('shopping')}
 let pendingMealTransfer=null;
@@ -1034,10 +1044,9 @@ function mealTransferCandidates(date,slot){
   const items=mealItems(date,slot),rows=[];
   items.filter(m=>!m.isLeftover).forEach(m=>[m.recipe,...(m.complementRecipeIds||[]).map(id=>recipes.find(r=>r.id===id)).filter(Boolean)].forEach(recipe=>scaledIngredientRows(recipe,m.people,m.qtyOverrides||{}).forEach(row=>{
     if(isIntertitleText(row.name))return;
-    const q=Number(row.qty);if(!Number.isFinite(q)||q===0){if(!String(row.name||'').trim())return;const key=`${shoppingMatchKey(row.name)}|${shoppingMatchKey(row.unit)}`;if(!rows.some(x=>x.key===key))rows.push({key,name:row.name,unit:row.unit,qty:0});return;}
-    const key=`${shoppingMatchKey(row.name)}|${shoppingMatchKey(row.unit)}`,hit=rows.find(x=>x.key===key);
-    if(hit)hit.qty=Math.round((hit.qty+q)*100)/100;
-    else rows.push({key,name:row.name,unit:row.unit,qty:q});
+    if(!String(row.name||'').trim())return;
+    const c=hgCourseCanonical({...row,text:''}),key=`${shoppingMatchKey(c.name)}|${shoppingMatchKey(c.unit)}`,hit=rows.find(x=>x.key===key);
+    if(hit)hit.qty=hgCourseRound(hit.qty+c.qty);else rows.push({...c,key});
   })));
   return rows;
 }
@@ -1094,20 +1103,20 @@ async function confirmMealTransfer(){
   // Vérifier seulement les ingrédients restés cochés, avant de modifier la liste.
   const verified=[];
   for(const item of selected){const result=await shoppingCatalogCheck(item);if(result===null)return;verified.push(result)}
-  previous.forEach(old=>{const x=shopping.find(s=>!s.leftoverNoticeKey&&transferMatchesShopping(old,s));if(!x)return;if(!x.checked)x.qty=Math.max(0,Math.round((Number(x.qty||0)-Number(old.qty||0))*100)/100);const removed=x.originRefs.filter(o=>o.date===date&&o.slot===slot);x.originRefs=x.originRefs.filter(o=>!removed.includes(o));x.origins=x.origins.filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));});
+  previous.forEach(old=>{const x=shopping.find(s=>!s.leftoverNoticeKey&&transferMatchesShopping(old,s));if(!x)return;if(!x.checked)x.qty=Math.max(0,hgCourseRound(Number(x.qty||0)-Number(old.qty||0)));const removed=x.originRefs.filter(o=>o.date===date&&o.slot===slot);x.originRefs=x.originRefs.filter(o=>!removed.includes(o));x.origins=x.origins.filter(o=>!removed.some(r=>o===`${dateLabel(date)} ${slot} · ${r.title}`));});
   shopping=shopping.filter(x=>x.checked||x.manual||Number(x.qty)>0||x.text||x.originRefs.length||x.leftoverNoticeKey);
   const meal=mealItems(date,slot);
   verified.forEach(row=>{
-    let x=shopping.find(s=>sameShoppingArticle(s,row)||(s.manual&&shoppingMatchKey(s.name)===shoppingMatchKey(row.name)&&!s.unit&&!Number(s.qty||0)));const pref=shoppingAssignmentFor(row.name);
+    let x=shopping.find(s=>!s.checked&&!s.text&&sameShoppingArticle(s,row));const pref=shoppingAssignmentFor(row.name);
     if(!x){x=normalizeShoppingItem({manual:false,manualExplicit:false,name:row.name,qty:0,unit:row.unit,catalogId:row.catalogId||'',store:pref.store||'',aisle:row.catalogId?row.aisle:(pref.aisle||''),origins:[],originRefs:[]});shopping.push(x)}
     if(x.manual&&!x.originRefs.length&&x.origins.includes('Ajout manuel'))x.manualExplicit=true;
     if(!x.unit&&row.unit)x.unit=row.unit;
-    if(!x.checked)x.qty=Math.round((Number(x.qty||0)+Number(row.qty||0))*100)/100;
+    if(!x.checked)x.qty=hgCourseRound(Number(x.qty||0)+Number(row.qty||0));
     row.shoppingId=x.id;
-    meal.filter(m=>!m.isLeftover).flatMap(m=>[m.recipe,...(m.complementRecipeIds||[]).map(id=>recipes.find(r=>r.id===id)).filter(Boolean)].map(recipe=>({...m,recipe}))).forEach(m=>{const origin=`${dateLabel(date)} ${slot} · ${m.recipe.title}`;if(!x.origins.includes(origin))x.origins.push(origin);x.originRefs=x.originRefs||[];if(!x.originRefs.some(o=>o.recipeId===m.recipe.id&&o.date===date&&o.slot===slot))x.originRefs.push({recipeId:m.recipe.id,title:m.recipe.title,date,slot})});
+    meal.filter(m=>!m.isLeftover).flatMap(m=>[m.recipe,...(m.complementRecipeIds||[]).map(id=>recipes.find(r=>r.id===id)).filter(Boolean)].map(recipe=>({...m,recipe}))).filter(m=>scaledIngredientRows(m.recipe,m.people,m.qtyOverrides||{}).some(i=>sameShoppingArticle(i,row))).forEach(m=>{const origin=`${dateLabel(date)} ${slot} · ${m.recipe.title}`;if(!x.origins.includes(origin))x.origins.push(origin);x.originRefs=x.originRefs||[];if(!x.originRefs.some(o=>o.recipeId===m.recipe.id&&o.date===date&&o.slot===slot))x.originRefs.push({recipeId:m.recipe.id,title:m.recipe.title,date,slot})});
   });
   transfers[key]=verified.map(r=>({name:r.name,unit:r.unit,qty:r.qty,sourceKey:r.key,shoppingId:r.shoppingId}));
-  consolidateShopping();saveMealTransfers(transfers);saveShopping();renderShopping();
+  saveMealTransfers(transfers);saveShopping();renderShopping();
   $('#mealTransferDialog').close();pendingMealTransfer=null;
   $('#planFreshness').textContent=`✓ ${selected.length} ingrédient${selected.length>1?'s':''} ajouté${selected.length>1?'s':''} aux courses pour ${dateLabel(date)} ${slot.toLowerCase()}.`;
   $('#planFreshness').classList.remove('hidden');
@@ -1200,7 +1209,7 @@ $('#shoppingUnknownAdd')?.addEventListener('click',async()=>{
   refreshShoppingUnknown();
 });
 $('#shoppingName').addEventListener('input',applyRememberedShoppingAssignment);$('#shoppingName').addEventListener('change',applyRememberedShoppingAssignment);
-$('#shoppingForm').onsubmit=async e=>{e.preventDefault();const id=$('#shoppingId').value,x=shopping.find(i=>i.id===id),raw=$('#shoppingQty').value.trim(),parsed=parseNumber(raw),item=normalizeShoppingItem({...(x||{}),id:id||uid(),name:$('#shoppingName').value.trim(),qty:typeof parsed==='number'?parsed:0,text:typeof parsed==='number'?'':raw,unit:$('#shoppingUnit').value.trim(),store:$('#shoppingStore').value.trim(),aisle:$('#shoppingAisle').value.trim(),manual:x?.manual??true,manualExplicit:x?x.manualExplicit:true,origins:x?.origins||['Ajout manuel']});const checked=await shoppingCatalogCheck(item);if(checked===null)return;Object.assign(item,checked);const duplicate=!x?shopping.find(i=>sameShoppingArticle(i,item)):null;if(x)Object.assign(x,item);else if(duplicate){duplicate.manual=true;duplicate.manualExplicit=true;if(!duplicate.origins.includes('Ajout manuel'))duplicate.origins.push('Ajout manuel');if(item.store)duplicate.store=item.store;if(item.aisle)duplicate.aisle=item.aisle;if(item.qty)duplicate.qty=Math.round((Number(duplicate.qty||0)+Number(item.qty))*100)/100;if(item.text)duplicate.text=item.text;if(item.unit)duplicate.unit=item.unit;duplicate.checked=false}else shopping.push(item);rememberShoppingStore(item.store);if(item.name&&(item.store||item.aisle)){rememberShoppingAssignment(item.name,item.store,item.aisle)}saveShopping();renderShopping();$('#shoppingDialog').close()};
+$('#shoppingForm').onsubmit=async e=>{e.preventDefault();const id=$('#shoppingId').value,x=shopping.find(i=>i.id===id),raw=$('#shoppingQty').value.trim(),parsed=parseNumber(raw),item=normalizeShoppingItem({...(x||{}),id:id||uid(),name:$('#shoppingName').value.trim(),qty:typeof parsed==='number'?parsed:0,text:typeof parsed==='number'?'':raw,unit:$('#shoppingUnit').value.trim(),store:$('#shoppingStore').value.trim(),aisle:$('#shoppingAisle').value.trim(),manual:x?.manual??true,manualExplicit:x?x.manualExplicit:true,origins:x?.origins||['Ajout manuel']});const checked=await shoppingCatalogCheck(item);if(checked===null)return;Object.assign(item,checked);const duplicate=null;if(x)Object.assign(x,item);else if(duplicate){duplicate.manual=true;duplicate.manualExplicit=true;if(!duplicate.origins.includes('Ajout manuel'))duplicate.origins.push('Ajout manuel');if(item.store)duplicate.store=item.store;if(item.aisle)duplicate.aisle=item.aisle;if(item.qty)duplicate.qty=Math.round((Number(duplicate.qty||0)+Number(item.qty))*100)/100;if(item.text)duplicate.text=item.text;if(item.unit)duplicate.unit=item.unit;duplicate.checked=false}else shopping.push(item);rememberShoppingStore(item.store);if(item.name&&(item.store||item.aisle)){rememberShoppingAssignment(item.name,item.store,item.aisle)}saveShopping();renderShopping();$('#shoppingDialog').close()};
 $('#closeShopping').onclick=()=>$('#shoppingDialog').close();$('#closeShoppingSource').onclick=()=>$('#shoppingSourceDialog').close();$('#deleteShopping').onclick=()=>{const id=$('#shoppingId').value;if(id&&confirm('Supprimer cet article ?')){shopping=shopping.filter(x=>x.id!==id);saveShopping();renderShopping();$('#shoppingDialog').close()}};
 $('#addShopping').onclick=addShopping;$('#addShoppingBottom').onclick=addShopping;if($('#returnToPlannerFromShopping'))$('#returnToPlannerFromShopping').onclick=requestShoppingReturn;if($('#saveShoppingLocal'))$('#saveShoppingLocal').onclick=()=>{saveShopping();resetSessionDirty('shopping');const b=$('#saveShoppingLocal');if(b){const old=b.textContent;b.textContent='Enregistré ✓';setTimeout(()=>{b.textContent=old},1400)}};$('#clearChecks').onclick=()=>{shopping.forEach(x=>x.checked=false);saveShopping();renderShopping()};$('#removeChecked').onclick=()=>{const n=shopping.filter(x=>x.checked).length;if(!n)return alert('Aucun article coché.');if(confirm(`Supprimer ${n} article${n>1?'s':''} acheté${n>1?'s':''} ?`)){shopping=shopping.filter(x=>!x.checked);saveShopping();renderShopping()}};$('#clearShopping').onclick=()=>{if(confirm('Vider toute la liste ?')){shopping=[];saveShopping();renderShopping()}};
 $$('[data-shop-group]').forEach(b=>b.onclick=()=>{shoppingGroupMode=b.dataset.shopGroup;$$('[data-shop-group]').forEach(x=>x.classList.toggle('active',x===b));renderShopping()});
@@ -3965,7 +3974,7 @@ document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const
  el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
 })();
 
-// v3.1.39 — assaisonnements et harmonisation explicite.
+// v3.1.40 — assaisonnements et harmonisation explicite.
 function hgSeasoningMarkup(r){return r.salt||r.pepper?'<li>'+ (r.salt&&r.pepper?'Sel et Poivre':r.salt?'Sel':'Poivre')+'</li>':''}
 function hgMigrateSeasoning(){let changed=0;for(const r of recipes){const removed=[];for(let i=0;i<r.ingredients.length;i++){const [n,q,u]=r.ingredients[i];const name=norm(n);if(!['sel','fleur de sel','poivre','poivre noir','sel et poivre'].includes(name))continue;const unit=norm(u);if(!((q==null||q===''||q===0||q==='0'||norm(q)==='selon gout')&&(!unit||['selon gout','au gout'].includes(unit)) || ['pincee','pincees','prise','prises'].includes(unit)))continue;if(['sel','fleur de sel','sel et poivre'].includes(name))r.salt=true;if(['poivre','poivre noir','sel et poivre'].includes(name))r.pepper=true;removed.push(i);changed++;}if(!removed.length)continue;const gone=new Set(removed);r.ingredients=r.ingredients.filter((_,i)=>!gone.has(i));r.ingredientCatalogIds=r.ingredientCatalogIds.filter((_,i)=>!gone.has(i));r.homeReplacements=(r.homeReplacements||[]).filter(x=>!gone.has(x.index));for(const x of r.homeReplacements)if(Number.isInteger(x.index))x.index-=removed.filter(i=>i<x.index).length;}return changed}
 function hgHarmonisation(){
