@@ -10,7 +10,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.32';
+const APP_VERSION='3.1.33';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -77,7 +77,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31032', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31033', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -3949,7 +3949,7 @@ document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const
  el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
 })();
 
-// v3.1.32 — assaisonnements et harmonisation explicite.
+// v3.1.33 — assaisonnements et harmonisation explicite.
 function hgSeasoningMarkup(r){return r.salt||r.pepper?'<li>'+ (r.salt&&r.pepper?'Sel et Poivre':r.salt?'Sel':'Poivre')+'</li>':''}
 function hgMigrateSeasoning(){let changed=0;for(const r of recipes){const removed=[];for(let i=0;i<r.ingredients.length;i++){const [n,q,u]=r.ingredients[i];const name=norm(n);if(!['sel','poivre'].includes(name))continue;const unit=norm(u);if(!((q==null||q===''||q===0||q==='0'||norm(q)==='selon gout')&&(!unit||['selon gout','au gout'].includes(unit)) || ['pincee','pincees','prise','prises'].includes(unit)))continue;r[name==='sel'?'salt':'pepper']=true;removed.push(i);changed++;}if(!removed.length)continue;const gone=new Set(removed);r.ingredients=r.ingredients.filter((_,i)=>!gone.has(i));r.ingredientCatalogIds=r.ingredientCatalogIds.filter((_,i)=>!gone.has(i));for(const x of r.homeReplacements||[])if(Number.isInteger(x.index))x.index-=removed.filter(i=>i<x.index).length;}return changed}
 function hgHarmonisation(){
@@ -3960,8 +3960,21 @@ function hgHarmonisation(){
  let rows=[],filtered=[],shown=[],selected=new Set();
  function scan(){rows=[];for(const r of recipes)for(const [i,a] of r.ingredients.entries()){if(!Array.isArray(a)||isIntertitleText(a[0]))continue;rows.push({r,i,a,key:JSON.stringify([r.id,i])});}}
  const tests={all:()=>true,q:x=>missingQ(x.a[1]),u:x=>missingU(x.a[2]),both:x=>missingQ(x.a[1])&&missingU(x.a[2]),invalid:x=>!missingQ(x.a[1])&&!validQ(x.a[1]),remarks:x=>/[()]/.test(String(x.a[2]||'')),unknown:x=>!missingU(x.a[2])&&!/^(g|gr|kg|mg|ml|cl|dl|l|lt|u|pi[eè]ces?|cs|cc|c\. à soupe|c\. à café|pincées?|prises?|bouquets?|brins?|gousses?|feuilles?|bottes?|cubes?|boîtes?|sachets?|selon goût|au goût)$/i.test(String(x.a[2]).trim())};
- function render(reset=true){if(reset)selected.clear();const t=norm(search.value);filtered=rows.filter(x=>tests[mode.value](x)&&(!t||norm([x.r.title,...x.a].join(' ')).includes(t)));const key=x=>group.value==='unit'?String(x.a[2]||''):String(x.a[0]||'');const groups=[...new Set(filtered.map(key))].sort((a,b)=>a.localeCompare(b,'fr'));const g=$('#hgHarmValue'),prev=g.value;g.innerHTML='<option value="">Choisir un groupe…</option>'+groups.map(k=>`<option value="${esc(JSON.stringify(k))}">${esc(k||'(vide)')} (${filtered.filter(x=>key(x)===k).length})</option>`).join('');if([...g.options].some(o=>o.value===prev))g.value=prev;shown=g.value?filtered.filter(x=>key(x)===JSON.parse(g.value)):[];count.textContent=filtered.length+' occurrences · '+shown.length+' dans le groupe';list.innerHTML=shown.map((x,j)=>`<div style="display:flex;gap:.5rem;align-items:center;padding:.35rem 0;border-bottom:1px solid #ddd"><input type="checkbox" data-harm-check="${j}" ${selected.has(x.key)?'checked':''}><div style="flex:1"><strong>${esc(x.a[0])}</strong> — ${esc(x.a[1]??'')} ${esc(x.a[2]??'')}<br><small>${esc(x.r.title)}</small></div><button type="button" data-harm-open="${j}">Voir</button></div>`).join('');list.querySelectorAll('[data-harm-check]').forEach(b=>b.onchange=()=>{const k=shown[+b.dataset.harmCheck].key;b.checked?selected.add(k):selected.delete(k);status()});list.querySelectorAll('[data-harm-open]').forEach(b=>b.onclick=()=>{const x=shown[+b.dataset.harmOpen];d.close();showRecipe(x.r.id,'more');hgRecipeViewTab('ingredients');$('#backFromRecipe').addEventListener('click',()=>{scan();render();d.showModal()},{once:true})});status();}
+ let activeGroups=new Set();
+ const key=x=>group.value==='unit'?String(x.a[2]||''):String(x.a[0]||'');
+ function render(){
+  const t=norm(search.value);filtered=rows.filter(x=>tests[mode.value](x)&&(!t||norm([x.r.title,...x.a].join(' ')).includes(t)));
+  const groups=new Map();for(const x of filtered){const k=key(x);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);}
+  const g=$('#hgHarmValue');g.replaceChildren();
+  for(const [k,items] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'fr'))){const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.checked=activeGroups.has(k);cb.onchange=()=>{if(cb.checked){activeGroups.add(k);for(const x of items)selected.add(x.key);}else{activeGroups.delete(k);for(const x of items)selected.delete(x.key);}render();};label.append(cb,document.createTextNode(' '+(k||'(vide)')+' ('+items.length+')'));g.append(label);}
+  shown=filtered.filter(x=>activeGroups.has(key(x)));count.textContent=filtered.length+' occurrences · '+shown.length+' affichées';
+  list.innerHTML=shown.map((x,j)=>`<div class="hg-harm-row"><input type="checkbox" data-harm-check="${j}" ${selected.has(x.key)?'checked':''}><div><strong>${esc(x.a[0])}</strong><br><small>${esc(x.r.title)}</small></div><span>${esc(x.a[1]??'')} ${esc(x.a[2]??'')}</span><button type="button" data-harm-open="${j}">Voir</button></div>`).join('');
+  list.querySelectorAll('[data-harm-check]').forEach(b=>b.onchange=()=>{const k=shown[+b.dataset.harmCheck].key;b.checked?selected.add(k):selected.delete(k);status()});
+  list.querySelectorAll('[data-harm-open]').forEach(b=>b.onclick=()=>{const x=shown[+b.dataset.harmOpen];d.close();showRecipe(x.r.id,'more');hgRecipeViewTab('ingredients');$('#backFromRecipe').addEventListener('click',()=>{selected.clear();activeGroups.clear();scan();render();d.showModal()},{once:true})});status();
+ }
  function status(){$('#hgHarmApply').textContent='Appliquer ('+selected.size+')';$('#hgHarmApply').disabled=!selected.size||READONLY;}
- mode.onchange=group.onchange=search.oninput=()=>{$('#hgHarmValue').value='';render()};$('#hgHarmValue').onchange=()=>render();$('#hgHarmAll').onclick=()=>{selected=new Set(shown.map(x=>x.key));render(false)};$('#hgHarmNone').onclick=()=>render();$('#hgHarmApply').onclick=()=>{const q=$('#hgHarmQty').value.trim(),u=$('#hgHarmUnit').value.trim();if(!q&&!u)return alert('Indique une quantité ou une unité.');if(q&&!validQ(q))return alert('Quantité non valide.');const targets=shown.filter(x=>selected.has(x.key));if(!targets.length||!confirm('Modifier '+targets.length+' occurrence(s) ?'))return;for(const x of targets){if(q)x.a[1]=parseNumber(q);if(u)x.a[2]=u;}saveRecipes();renderPlan();invalidateShopping('Ingrédients modifiés : retransfère les repas concernés dans Courses.');scan();render();};scan();render();d.showModal();
+ mode.onchange=group.onchange=search.oninput=()=>{activeGroups.clear();selected.clear();render()};
+ $('#hgHarmAll').onclick=()=>{for(const x of shown)selected.add(x.key);render()};$('#hgHarmNone').onclick=()=>{selected.clear();render()};
+ $('#hgHarmApply').onclick=()=>{const q=$('#hgHarmQty').value.trim(),u=$('#hgHarmUnit').value.trim();if(!q&&!u)return alert('Indique une quantité ou une unité.');if(q&&!validQ(q))return alert('Quantité non valide.');const targets=shown.filter(x=>selected.has(x.key));if(!targets.length||!confirm('Modifier '+targets.length+' occurrence(s) ?'))return;for(const x of targets){if(q)x.a[1]=parseNumber(q);if(u)x.a[2]=u;}saveRecipes();renderPlan();invalidateShopping('Ingrédients modifiés : retransfère les repas concernés dans Courses.');selected.clear();activeGroups.clear();scan();render();};scan();render();d.showModal();
 }
 $('#hgHarmOpen').onclick=hgHarmonisation;
