@@ -10,7 +10,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.38';
+const APP_VERSION='3.1.39';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -77,7 +77,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31037', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31039', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -259,6 +259,12 @@ function hgSplitRecipeIngredient(line){
  const pieces=raw.split('/');if(pieces.length>=3)return [pieces.slice(0,-2).join('/').trim(),pieces.at(-2).trim(),pieces.at(-1).trim()];
  return [raw,'',''];
 }
+function hgIngredientStructureValid(parts){
+ const [name,q,u]=parts;const qty=String(q??'').trim(),unit=String(u??'').trim();
+ if(!String(name??'').trim())return false;
+ if(qty===''||Number(qty)===0)return !unit;
+ return Number.isFinite(Number(qty))&&Number(qty)>0&&!!unit;
+}
 function hgRecoveredIngredient(row,catalogNameMap){
  if(!Array.isArray(row)||row.length!==3)return row;
  // v3.0.101 : réutiliser la table Catalogue déjà construite pendant le contrôle.
@@ -325,7 +331,7 @@ function hgIngredientRender(){
   const row=document.createElement('div');row.className='hg-ing-row';const label=document.createElement('span');label.className='hg-ing-name';
   const parts=hgSplitRecipeIngredient(line);const heading=isIntertitleText(parts[0]);
   label.textContent=heading?parts[0]:(parts.length===3?`${parts[0]} — ${parts[1]} ${parts[2]}`:line);
-  if(!heading&&(!parts[0]||parts[1]===''||!Number.isFinite(Number(parts[1]))||(hgInternetEditing&&!recipeIngredientLinks[index])))label.classList.add('hg-ing-warning');
+  if(!heading&&(!hgIngredientStructureValid(parts)||(hgInternetEditing&&!recipeIngredientLinks[index])))label.classList.add('hg-ing-warning');
   row.append(hgIngredientGrip(box,row,index));
   row.append(label);
   const edit=document.createElement('button');edit.type='button';edit.textContent='Modifier';edit.onclick=()=>{if(!heading)return hgIngredientOpen(index);const text=prompt('Titre de la section :',parts[0].replace(/:+$/,''));if(text?.trim()){lines[index]=text.trim().replace(/:+$/,'')+':';recipeIngredientLinks[index]='';hgIngredientSetLines(lines)}};row.append(edit);
@@ -343,7 +349,7 @@ function hgIngredientOpen(index=-1){
  document.getElementById('recipeIngredientEditorTitle').textContent=index>=0?'Modifier un ingrédient':'Ajouter un ingrédient';
  document.getElementById('recipeIngredientEditorSave').textContent=index>=0?'Enregistrer la modification':'Ajouter à la recette';
  const search=document.getElementById('recipeIngredientSearch');search.value=name;
- document.getElementById('recipeIngredientQty').value=parts[1]==='?'?'':(parts[1]||'0');document.getElementById('recipeIngredientUnit').value=parts[2]||'';
+ document.getElementById('recipeIngredientQty').value=parts[1]==='?'?'':(parts[1]??'');document.getElementById('recipeIngredientUnit').value=parts[2]||'';
  const matches=shoppingCatalogEntries().filter(e=>norm(e.name)===norm(name));
  if(matches.length===1)hgIngredientSelected=matches[0];
  document.getElementById('recipeIngredientSelected').textContent=hgIngredientSelected?'Sélection : '+hgIngredientSelected.name:'Choisis un article du Catalogue.';
@@ -358,8 +364,9 @@ function hgIngredientSuggestions(){
 }
 function hgIngredientCommit(){
  const item=hgIngredientSelected;if(!item)return alert('Sélectionne un article proposé dans le Catalogue.');
- const qty=document.getElementById('recipeIngredientQty').value.trim();if(qty===''||!Number.isFinite(Number(qty)))return alert('Indique une quantité numérique (0 est autorisé).');
+ const qty=document.getElementById('recipeIngredientQty').value.trim();
  const unit=document.getElementById('recipeIngredientUnit').value.trim();
+ if(!hgIngredientStructureValid([item.name,qty,unit]))return alert('Renseigne une quantité positive et une unité, ou laisse les deux champs vides.');
  const lines=hgRecipeIngredientLines();const value=`${item.name} / ${qty} / ${unit}`;
  if(hgIngredientEditIndex>=0){lines[hgIngredientEditIndex]=value;recipeIngredientLinks[hgIngredientEditIndex]=item.id}
  else{lines.push(value);recipeIngredientLinks.push(item.id)}
@@ -390,7 +397,7 @@ function recipeIngredientDiagnostic(){
   line=line.trim();if(!line)return;
   const parts=hgSplitRecipeIngredient(line);
   if(isIntertitleText(parts[0])){counts.heading++;recipeIngredientLinks[i]='';return}
-  if(!parts[0]||parts[1]===''||!Number.isFinite(Number(parts[1]))){counts.structure++;malformed.push({index:i,line});return}
+  if(!hgIngredientStructureValid(parts)){counts.structure++;malformed.push({index:i,line});return}
   const existing=byId.get(recipeIngredientLinks[i]);
   const matches=byName.get(norm(parts[0]))||[];
   if((existing&&norm(existing.name)===norm(parts[0]))||matches.length===1){counts.linked++;if(!existing||norm(existing.name)!==norm(parts[0]))recipeIngredientLinks[i]=matches[0].id}
@@ -432,7 +439,7 @@ function recipeIngredientDiagnostic(){
   const btn=document.createElement('button');btn.type='button';btn.textContent='Associer';btn.onclick=()=>{
    const item=byId.get(selectedId);if(!item)return alert('Tape un nom et sélectionne un produit dans les suggestions du Catalogue.');
    const current=field.value.split(/\r?\n/);const parts=hgSplitRecipeIngredient(current[index]||'');
-   if(!parts[0]||parts[1]===''||!Number.isFinite(Number(parts[1])))return alert('Structure à corriger avant association.');
+   if(!hgIngredientStructureValid(parts))return alert('Structure à corriger avant association.');
    parts[0]=item.name;current[index]=parts.join(' / ');field.value=current.join('\n');recipeIngredientLinks[index]=item.id;
    recipeIngredientDiagnostic();
   };row.append(btn);
@@ -444,7 +451,7 @@ function recipeIngredientDiagnostic(){
    const callback=item=>{
     if(!item||!field.isConnected)return;
     const current=field.value.split(/\r?\n/),parts=hgSplitRecipeIngredient(current[index]||'');
-    if(!parts[0]||parts[1]===''||!Number.isFinite(Number(parts[1])))return;
+    if(!hgIngredientStructureValid(parts))return;
     parts[0]=item.name;current[index]=parts.join(' / ');field.value=current.join('\n');
     recipeIngredientLinks[index]=item.id;recipeIngredientDiagnostic();
    };
@@ -779,7 +786,7 @@ if($('#closeRecipeTableImport'))$('#closeRecipeTableImport').onclick=$('#cancelR
 if($('#recipeTableImportForm'))$('#recipeTableImportForm').onsubmit=e=>{e.preventDefault();const a=pendingRecipeTableImport;if(!a?.changes?.length)return;for(const c of a.changes){const i=recipes.findIndex(r=>r.id===c.id);if(i>=0)recipes[i]=normalizeRecipe({...recipes[i],...c.patch})}plan.forEach(item=>{const fresh=recipes.find(r=>r.id===item.recipe?.id);if(fresh)item.recipe=fresh});saveRecipes();savePlanData();fillCategories();renderRecipes();renderPlan();invalidateShopping('Des critères de recettes ont été modifiés par le tableau Excel. Les ingrédients n’ont pas changé.');markDirty();$('#recipeTableImportDialog').close();const st=$('#recipeTableStatus');if(st){st.textContent=`Import Excel terminé : ${a.changes.length} recettes mises à jour. Ingrédients, préparation, photos et mémoire culinaire conservés.`;st.classList.remove('hidden')}pendingRecipeTableImport=null};
 
 function parseNumber(v){const s=String(v??'').trim().replace(',','.').replace('½','.5').replace('¼','.25').replace('¾','.75');if(/^\d+\s+\d+\/\d+$/.test(s)){const [a,f]=s.split(/\s+/),[n,d]=f.split('/').map(Number);return Number(a)+n/d;}if(/^\d+\/\d+$/.test(s)){const [n,d]=s.split('/').map(Number);return n/d;}const n=Number(s);return Number.isFinite(n)?n:v;}
-function formRecipe(newId=false){const ingredientCatalogById=new Map(shoppingCatalogEntries().map(p=>[p.id,p.name]));const ingredients=$('#recipeIngredients').value.split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [n,q='',u='']=hgSplitRecipeIngredient(line);return[n,parseNumber(q),u]});const existing=hgInternetEditing||recipes.find(x=>x.id===$('#recipeId').value);return normalizeRecipe({salt:$("#recipeSalt").checked,pepper:$("#recipePepper").checked,id:newId||$('#recipeId').value||slug($('#recipeTitle').value),title:existing?.encyclopediaPreparation==='baking'&&$('#recipeEncyclopedia').value!=='baking'?$('#recipeTitle').value.trim().replace(/,\s*fait maison$/i,''):$('#recipeTitle').value.trim(),category:($('#recipeCategory').value.trim()||existing?.category||''),encyclopediaPreparation:$('#recipeEncyclopedia').value,encyclopediaDetached:!$('#recipeEncyclopedia').value,catalogId:existing?.catalogId||'',isEncyclopediaPreparation:!!$('#recipeEncyclopedia').value,time:existing?.time||0,servings:+$('#recipeServings').value,temperature:$('#recipeTemperature').value,season:$('#recipeSeason').value||'toute-annee',period:$('#recipePeriod').value||'indifferente',avecViande:$('#recipeType').value==='viande',type:$('#recipeType').value,effort:$('#recipeEffort').value,difficulty:$('#recipeDifficulty').value,special:$('#recipeSpecial').value||existing?.special||'standard',ingredients,ingredientCatalogIds:ingredients.map((row,i)=>{const line=$('#recipeIngredients').value.split('\n')[i]||'';const linked=recipeIngredientLinks[i];return linked&&norm(row[0])===norm(ingredientCatalogById.get(linked)||'')?linked:''}),steps:$('#recipeSteps').value.split('\n').map(x=>x.trim()).filter(Boolean),tags:$('#recipeTags').value.split(',').map(x=>x.trim()).filter(Boolean),source:existing?.source||'',notes:existing?.notes||'',paprikaUid:existing?.paprikaUid||'',complementRecipeIds:hgHomeSideDraft,homeReplacements:hgHomeDraft,complementText:existing?.complementText||'',leftoverIdeas:existing?.leftoverIdeas||'',cookedDates:existing?.cookedDates||[],favorite:existing?.favorite||false,cookingComments:existing?.cookingComments||[],photoId:existing?.photoId||''});}
+function formRecipe(newId=false){const ingredientCatalogById=new Map(shoppingCatalogEntries().map(p=>[p.id,p.name]));const ingredients=$('#recipeIngredients').value.split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [n,q='',u='']=hgSplitRecipeIngredient(line);return[n,q.trim()===''?'':parseNumber(q),u]});const existing=hgInternetEditing||recipes.find(x=>x.id===$('#recipeId').value);return normalizeRecipe({salt:$("#recipeSalt").checked,pepper:$("#recipePepper").checked,id:newId||$('#recipeId').value||slug($('#recipeTitle').value),title:existing?.encyclopediaPreparation==='baking'&&$('#recipeEncyclopedia').value!=='baking'?$('#recipeTitle').value.trim().replace(/,\s*fait maison$/i,''):$('#recipeTitle').value.trim(),category:($('#recipeCategory').value.trim()||existing?.category||''),encyclopediaPreparation:$('#recipeEncyclopedia').value,encyclopediaDetached:!$('#recipeEncyclopedia').value,catalogId:existing?.catalogId||'',isEncyclopediaPreparation:!!$('#recipeEncyclopedia').value,time:existing?.time||0,servings:+$('#recipeServings').value,temperature:$('#recipeTemperature').value,season:$('#recipeSeason').value||'toute-annee',period:$('#recipePeriod').value||'indifferente',avecViande:$('#recipeType').value==='viande',type:$('#recipeType').value,effort:$('#recipeEffort').value,difficulty:$('#recipeDifficulty').value,special:$('#recipeSpecial').value||existing?.special||'standard',ingredients,ingredientCatalogIds:ingredients.map((row,i)=>{const line=$('#recipeIngredients').value.split('\n')[i]||'';const linked=recipeIngredientLinks[i];return linked&&norm(row[0])===norm(ingredientCatalogById.get(linked)||'')?linked:''}),steps:$('#recipeSteps').value.split('\n').map(x=>x.trim()).filter(Boolean),tags:$('#recipeTags').value.split(',').map(x=>x.trim()).filter(Boolean),source:existing?.source||'',notes:existing?.notes||'',paprikaUid:existing?.paprikaUid||'',complementRecipeIds:hgHomeSideDraft,homeReplacements:hgHomeDraft,complementText:existing?.complementText||'',leftoverIdeas:existing?.leftoverIdeas||'',cookedDates:existing?.cookedDates||[],favorite:existing?.favorite||false,cookingComments:existing?.cookingComments||[],photoId:existing?.photoId||''});}
 $('#recipeForm').addEventListener('invalid',e=>{hgRecipeSelectTab('general');setTimeout(()=>{e.target.focus();e.target.scrollIntoView({block:'center',behavior:'smooth'});},0);},true);
 $('#recipeForm').onsubmit=e=>{e.preventDefault();const check=recipeIngredientDiagnostic();if(!check?.valid){hgRecipeSelectTab('ingredients');const diagnostic=document.getElementById('recipeIngredientDiagnostic');diagnostic?.scrollIntoView({behavior:'smooth',block:'center'});diagnostic?.setAttribute('role','alert');alert('Enregistrement interrompu : vérifie les ingrédients signalés dans cet onglet.');return;}const r=formRecipe();if(hgInternetEditing){if(!r.ingredients.length||!r.steps.length){alert('Complète les ingrédients et la préparation avant validation.');return;}if(!confirm('Valider et enregistrer cette recette dans Recettes ?'))return;r.id=hgInternetEditing.id;}if(r.isEncyclopediaPreparation&&!r.encyclopediaPreparation){alert('Choisis une encyclopédie pour cette préparation.');hgRecipeSelectTab('general');return;}if(!$('#recipeId').value&&recipes.some(x=>x.id===r.id)){r.id=r.id+'-'+Date.now().toString(36)}const i=recipes.findIndex(x=>x.id===r.id);if(i>=0)recipes[i]=r;else recipes.unshift(r);plan.forEach(item=>{if(item.recipe?.id===r.id)item.recipe=r});saveRecipes();if(hgInternetEditing){hgInternetStore(hgInternetDrafts().filter(x=>x.id!==hgInternetEditing.id));}window.dispatchEvent(new CustomEvent('hg:recipe-saved',{detail:{encyclopediaPreparation:r.encyclopediaPreparation}}));savePlanData();fillCategories();restoreRecipeListState();keepScroll(renderRecipes,'recipes');renderPlan();invalidateShopping('Une recette a été modifiée : les affichages du planning sont à jour. Retransfère le repas dans les courses si les ingrédients ont changé.');hgCloseRecipeEditor();if(norm(r.category)==='sauce'&&document.getElementById('hgEncyclopedia')&&!document.getElementById('hgEncyclopedia').classList.contains('hidden')){document.getElementById('hgCondimentPreparations')?.click();}if(viewedRecipeId===r.id){const pi=plan.findIndex(x=>x.uid===viewedPlanItemId);if(previousView==='planner'&&pi>=0)showPlanRecipe(pi,{rememberPlannerScroll:false});else showRecipe(r.id)}};
 $('#deleteRecipe').onclick=()=>{const id=$('#recipeId').value;if(id&&recipes.some(r=>(r.homeReplacements||[]).some(x=>x.recipeId===id)))return alert('Cette préparation remplace un ingrédient dans une recette. Rétablis d’abord cet ingrédient.');if(id&&confirm('Supprimer définitivement cette recette ?')){recipes=recipes.filter(r=>r.id!==id);const removed=plan.filter(x=>x.recipe.id===id);plan=plan.filter(x=>x.recipe.id!==id);reconcileRemovedMeals(removed);savePlanData();saveRecipes();fillCategories();keepScroll(renderRecipes,'recipes');renderPlan();invalidateShopping('Une recette du planning a été supprimée.');$('#recipeDialog').close();if(previousView&&activeViewId()==='recipeView')switchView(previousView);else if(activeViewId()==='recipeView')switchView('recipes')}};
@@ -3958,7 +3965,7 @@ document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const
  el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
 })();
 
-// v3.1.38 — assaisonnements et harmonisation explicite.
+// v3.1.39 — assaisonnements et harmonisation explicite.
 function hgSeasoningMarkup(r){return r.salt||r.pepper?'<li>'+ (r.salt&&r.pepper?'Sel et Poivre':r.salt?'Sel':'Poivre')+'</li>':''}
 function hgMigrateSeasoning(){let changed=0;for(const r of recipes){const removed=[];for(let i=0;i<r.ingredients.length;i++){const [n,q,u]=r.ingredients[i];const name=norm(n);if(!['sel','fleur de sel','poivre','poivre noir','sel et poivre'].includes(name))continue;const unit=norm(u);if(!((q==null||q===''||q===0||q==='0'||norm(q)==='selon gout')&&(!unit||['selon gout','au gout'].includes(unit)) || ['pincee','pincees','prise','prises'].includes(unit)))continue;if(['sel','fleur de sel','sel et poivre'].includes(name))r.salt=true;if(['poivre','poivre noir','sel et poivre'].includes(name))r.pepper=true;removed.push(i);changed++;}if(!removed.length)continue;const gone=new Set(removed);r.ingredients=r.ingredients.filter((_,i)=>!gone.has(i));r.ingredientCatalogIds=r.ingredientCatalogIds.filter((_,i)=>!gone.has(i));r.homeReplacements=(r.homeReplacements||[]).filter(x=>!gone.has(x.index));for(const x of r.homeReplacements)if(Number.isInteger(x.index))x.index-=removed.filter(i=>i<x.index).length;}return changed}
 function hgHarmonisation(){
@@ -3968,7 +3975,7 @@ function hgHarmonisation(){
  const validQ=q=>typeof parseNumber(q)==='number'&&Number.isFinite(parseNumber(q))&&parseNumber(q)>0;
  let rows=[],filtered=[],shown=[],selected=new Set();
  function scan(){rows=[];for(const r of recipes)for(const [i,a] of r.ingredients.entries()){if(!Array.isArray(a)||isIntertitleText(a[0]))continue;rows.push({r,i,a,key:JSON.stringify([r.id,i])});}}
- const tests={all:()=>true,q:x=>missingQ(x.a[1]),u:x=>missingU(x.a[2]),both:x=>missingQ(x.a[1])&&missingU(x.a[2]),invalid:x=>!missingQ(x.a[1])&&!validQ(x.a[1]),remarks:x=>/[()]/.test(String(x.a[2]||'')),unknown:x=>!missingU(x.a[2])&&!/^(g|gr|kg|mg|ml|cl|dl|l|lt|u|pi[eè]ces?|cs|cc|c\. à soupe|c\. à café|pincées?|prises?|bouquets?|brins?|gousses?|feuilles?|bottes?|cubes?|boîtes?|sachets?|selon goût|au goût)$/i.test(String(x.a[2]).trim())};
+ const tests={all:()=>true,q:x=>missingQ(x.a[1])&&!missingU(x.a[2]),u:x=>!missingQ(x.a[1])&&missingU(x.a[2]),both:x=>missingQ(x.a[1])&&missingU(x.a[2]),invalid:x=>!missingQ(x.a[1])&&!validQ(x.a[1]),remarks:x=>/[()]/.test(String(x.a[2]||'')),unknown:x=>!missingU(x.a[2])&&!/^(g|gr|kg|mg|ml|cl|dl|l|lt|u|pi[eè]ces?|cs|cc|c\. à soupe|c\. à café|pincées?|prises?|bouquets?|brins?|gousses?|feuilles?|bottes?|cubes?|boîtes?|sachets?|selon goût|au goût)$/i.test(String(x.a[2]).trim())};
  let activeGroups=new Set();
  const key=x=>group.value==='unit'?String(x.a[2]||''):String(x.a[0]||'');
  let scrollGroups=0,scrollRows=0;
