@@ -14,7 +14,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.54';
+const APP_VERSION='3.1.55';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -81,7 +81,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31054', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31055', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -4039,7 +4039,7 @@ document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const
  el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
 })();
 
-// v3.1.54 — assaisonnements et harmonisation explicite.
+// v3.1.55 — assaisonnements et harmonisation explicite.
 function hgSeasoningMarkup(r){return r.salt||r.pepper?'<li>'+ (r.salt&&r.pepper?'Sel et Poivre':r.salt?'Sel':'Poivre')+'</li>':''}
 function hgMigrateSeasoning(){let changed=0;for(const r of recipes){const removed=[];for(let i=0;i<r.ingredients.length;i++){const [n,q,u,remark]=r.ingredients[i];if(remark)continue;const name=norm(n);if(!['sel','fleur de sel','poivre','poivre noir','sel et poivre'].includes(name))continue;const unit=norm(u);if(!((q==null||q===''||q===0||q==='0'||norm(q)==='selon gout')&&(!unit||['selon gout','au gout'].includes(unit)) || ['pincee','pincees','prise','prises'].includes(unit)))continue;if(['sel','fleur de sel','sel et poivre'].includes(name))r.salt=true;if(['poivre','poivre noir','sel et poivre'].includes(name))r.pepper=true;removed.push(i);changed++;}if(!removed.length)continue;const gone=new Set(removed);r.ingredients=r.ingredients.filter((_,i)=>!gone.has(i));r.ingredientCatalogIds=r.ingredientCatalogIds.filter((_,i)=>!gone.has(i));r.homeReplacements=(r.homeReplacements||[]).filter(x=>!gone.has(x.index));for(const x of r.homeReplacements)if(Number.isInteger(x.index))x.index-=removed.filter(i=>i<x.index).length;}return changed}
 function hgHarmonisation(){
@@ -4058,7 +4058,9 @@ function hgHarmonisation(){
  const key2=x=>group.value==='nameunit'?unit(x):x.productKey;
  const label1=(k,x)=>['product','nameunit'].includes(group.value)?x.name:k||'(vide)';
  const label2=(k,x)=>group.value==='nameunit'?k||'(vide)':x.name;
- let path=[];
+ let path=[]; let simpleCat='',simpleName='',simpleUnits=new Set(); const simple=()=>group.value==='simple'; const simplePanel=$('#hgHarmSimple'); const catSelect=$('#hgHarmCat'), nameSearch=$('#hgHarmNameSearch'), nameList=$('#hgHarmNames'), unitList=$('#hgHarmUnits');
+ function drawSimple(){ const base=rows.filter(tests[mode.value]); const cats=[...buckets(base,x=>x.category)].sort((a,b)=>a[0].localeCompare(b[0],'fr')); catSelect.replaceChildren(new Option('Choisir une catégorie…','')); for(const [k,v] of cats)catSelect.add(new Option(k+' ('+v.length+')',k)); if(simpleCat&&!cats.some(([k])=>k===simpleCat))catSelect.add(new Option(simpleCat+' (0)',simpleCat));catSelect.value=simpleCat; const pool=base.filter(x=>x.category===simpleCat); const pos=nameList.scrollTop;nameList.replaceChildren(); for(const [k,v] of [...buckets(pool,x=>x.productKey)].sort((a,b)=>a[1][0].name.localeCompare(b[1][0].name,'fr'))){if(!norm(v[0].name).includes(norm(nameSearch.value)))continue;const b=document.createElement('button');b.type='button';b.textContent=v[0].name+' ('+v.length+')';b.classList.toggle('primary',k===simpleName);b.onclick=()=>{simpleName=k;simpleUnits.clear();selected.clear();render()};nameList.append(b);}nameList.scrollTop=pos; const matched=pool.filter(x=>x.productKey===simpleName);drawGroups(unitList,matched,unit,(k)=>k||'(vide)',simpleUnits,(rr,on)=>{for(const x of rr)on?selected.add(x.key):selected.delete(x.key)});filtered=matched;shown=matched.filter(x=>simpleUnits.has(unit(x))); search.hidden=true;trail.hidden=true;wrap.hidden=true;$('#hgHarmValue').hidden=true;$('#hgHarmLevel').hidden=true;actions.hidden=edits.hidden=list.hidden=!simpleName; }
+ catSelect.onchange=()=>{simpleCat=catSelect.value;simpleName='';simpleUnits.clear();selected.clear();nameSearch.value='';render(false)};nameSearch.oninput=()=>render();
  const hierarchical=()=>['hierarchy','hierunit'].includes(group.value);
  const steps=()=>group.value==='hierunit'?['Unité','Rayon','Catégorie','Nom']:['Rayon','Catégorie','Nom','Unité'];
  const levelKey=(x,l)=>l==='Rayon'?x.rayon:l==='Catégorie'?x.category:l==='Nom'?x.productKey:unit(x);
@@ -4082,7 +4084,7 @@ function hgHarmonisation(){
  function render(preserve=true){
   if(preserve)rememberScroll();else{scrollGroups=scrollRows=scrollSecond=0;}
   const g=$('#hgHarmValue');trail.hidden=!hierarchical();
-  if(hierarchical()){drawHierarchy();}else{
+  simplePanel.hidden=!simple();$('#hgHarmLevel').hidden=simple(); if(simple()){drawSimple();}else if(hierarchical()){drawHierarchy();}else{
   search.hidden=false;actions.hidden=false;edits.hidden=false;list.hidden=false;g.hidden=false;$('#hgHarmLevel').textContent='Groupes à traiter (choix multiples)';
   const t=norm(search.value),t2=norm(secondSearch.value);wrap.hidden=!cross();
   filtered=rows.filter(x=>tests[mode.value](x)&&(!t||norm(cross()?label1(key(x),x):[x.r.title,x.name,...x.a].join(' ')).includes(t)));
@@ -4095,20 +4097,20 @@ function hgHarmonisation(){
   count.textContent=filtered.length+' occurrences · '+shown.length+' affichées';
   list.innerHTML=shown.map((x,j)=>`<div class="hg-harm-row"><input type="checkbox" data-harm-check="${j}" ${selected.has(x.key)?'checked':''}><div><strong>${esc(x.a[0])}</strong><br><small>${esc(x.r.title)}</small>${x.a[3]?'<br><small>'+esc(x.a[3])+'</small>':''}</div><span>${esc(x.a[1]??'')} ${esc(x.a[2]??'')}</span><button type="button" data-harm-open="${j}">Voir</button></div>`).join('');
   list.querySelectorAll('[data-harm-check]').forEach(b=>b.onchange=()=>{const k=shown[+b.dataset.harmCheck].key;b.checked?selected.add(k):selected.delete(k);status()});
-  list.querySelectorAll('[data-harm-open]').forEach(b=>b.onclick=()=>{const x=shown[+b.dataset.harmOpen];rememberScroll();const sg=scrollGroups,sr=scrollRows,ss=scrollSecond;d.close();showRecipe(x.r.id,'more');hgRecipeViewTab('ingredients');$('#backFromRecipe').addEventListener('click',()=>{scan();d.showModal();render(false);g.scrollTop=sg;list.scrollTop=sr;second.scrollTop=ss},{once:true})});status();
+  list.querySelectorAll('[data-harm-open]').forEach(b=>b.onclick=()=>{const x=shown[+b.dataset.harmOpen];rememberScroll();const sg=scrollGroups,sr=scrollRows,ss=scrollSecond,sn=nameList.scrollTop;selected.clear();const editor=$('#recipeDialog');const resume=()=>{scan();render();nameList.scrollTop=sn;g.scrollTop=sg;list.scrollTop=sr;second.scrollTop=ss;$('#hgHarmClose').focus({preventScroll:true});};editor.addEventListener('close',resume,{once:true});try{openRecipe(x.r.id);hgRecipeSelectTab('ingredients');}catch(err){editor.removeEventListener('close',resume);alert('Impossible d’ouvrir la recette : '+err.message);}});status();
   g.scrollTop=scrollGroups;list.scrollTop=scrollRows;second.scrollTop=scrollSecond;
  }
  function status(){$('#hgHarmApply').textContent='Appliquer ('+selected.size+')';$('#hgHarmApply').disabled=!selected.size||READONLY;}
- function reset(){path=[];search.value='';activeGroups.clear();secondGroups.clear();selected.clear();secondSearch.value='';render(false)} mode.onchange=()=>{if(mode.value==='mixed'&&!cross()&&!hierarchical())group.value='product';reset()};group.onchange=reset;search.oninput=()=>{if(hierarchical())render(false);else{activeGroups.clear();secondGroups.clear();selected.clear();render(false)}};secondSearch.oninput=()=>{secondGroups.clear();selected.clear();render(false)};
+ function reset(){simpleCat='';simpleName='';simpleUnits.clear();nameSearch.value='';path=[];search.value='';activeGroups.clear();secondGroups.clear();selected.clear();secondSearch.value='';render(false)} mode.onchange=()=>{if(mode.value==='mixed'&&!cross()&&!hierarchical())group.value='product';reset()};group.onchange=reset;search.oninput=()=>{if(hierarchical())render(false);else{activeGroups.clear();secondGroups.clear();selected.clear();render(false)}};secondSearch.oninput=()=>{secondGroups.clear();selected.clear();render(false)};
  $('#hgHarmAll').onclick=()=>{for(const x of shown)selected.add(x.key);render()};$('#hgHarmNone').onclick=()=>{selected.clear();render()};
  const cq=$('#hgHarmClearQty'),cu=$('#hgHarmClearUnit'),cr=$('#hgHarmClearRemark'),qi=$('#hgHarmQty'),ui=$('#hgHarmUnit'),ri=$('#hgHarmRemark');
  function syncClear(){for(const [c,i] of [[cq,qi],[cu,ui],[cr,ri]]){i.disabled=c.checked;i.placeholder=c.checked?'Sera effacé':'Inchangé';}}
  cq.onchange=cu.onchange=cr.onchange=syncClear;syncClear();
- $('#hgHarmApply').onclick=()=>{const q=qi.value.trim(),u=ui.value.trim(),remark=ri.value.trim();if(!q&&!u&&!remark&&!cq.checked&&!cu.checked&&!cr.checked)return alert('Indique une modification ou coche Effacer.');if(!cq.checked&&q&&!validQ(q))return alert('Quantité non valide.');const targets=shown.filter(x=>selected.has(x.key));if(!targets.length||!confirm('Modifier '+targets.length+' occurrence(s) ?'))return;for(const x of targets){if(cq.checked)x.a[1]='';else if(q)x.a[1]=parseNumber(q);if(cu.checked)x.a[2]='';else if(u)x.a[2]=u;if(cr.checked)x.a[3]='';else if(remark)x.a[3]=remark;}saveRecipes();renderPlan();if(q||u||cq.checked||cu.checked)invalidateShopping('Ingrédients modifiés : retransfère les repas concernés dans Courses.');qi.value=ui.value=ri.value='';cq.checked=cu.checked=cr.checked=false;syncClear();scan();if(hierarchical()){selected.clear();render(false)}else reset();};scan();render(false);if(!d.open)d.showModal();$('#hgHarmClose').focus({preventScroll:true});
+ $('#hgHarmApply').onclick=()=>{const q=qi.value.trim(),u=ui.value.trim(),remark=ri.value.trim();if(!q&&!u&&!remark&&!cq.checked&&!cu.checked&&!cr.checked)return alert('Indique une modification ou coche Effacer.');if(!cq.checked&&q&&!validQ(q))return alert('Quantité non valide.');const targets=shown.filter(x=>selected.has(x.key));if(!targets.length||!confirm('Modifier '+targets.length+' occurrence(s) ?'))return;for(const x of targets){if(cq.checked)x.a[1]='';else if(q)x.a[1]=parseNumber(q);if(cu.checked)x.a[2]='';else if(u)x.a[2]=u;if(cr.checked)x.a[3]='';else if(remark)x.a[3]=remark;}saveRecipes();renderPlan();if(q||u||cq.checked||cu.checked)invalidateShopping('Ingrédients modifiés : retransfère les repas concernés dans Courses.');qi.value=ui.value=ri.value='';cq.checked=cu.checked=cr.checked=false;syncClear();scan();if(simple()||hierarchical()){selected.clear();render()}else reset();};scan();render(false);if(!d.open)d.showModal();$('#hgHarmClose').focus({preventScroll:true});
 }
 function hgOpenHarmonisation(event){
  event?.preventDefault();event?.stopPropagation();
- try{const d=document.getElementById('hgHarmDialog');if(d.open)return;document.activeElement?.blur();document.getElementById('hgHarmMode').value='all';document.getElementById('hgHarmGroup').value='hierarchy';hgHarmonisation();}
+ try{const d=document.getElementById('hgHarmDialog');if(d.open)return;document.activeElement?.blur();document.getElementById('hgHarmMode').value='all';document.getElementById('hgHarmGroup').value='simple';hgHarmonisation();}
  catch(error){console.error('Harmonisation',error);alert('Impossible d’ouvrir Harmonisation : '+(error?.message||error));}
 }
 $('#hgHarmOpen').onclick=hgOpenHarmonisation;
