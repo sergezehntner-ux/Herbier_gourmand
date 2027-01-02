@@ -14,7 +14,7 @@ const norm = s => String(s || '').replace(/[’‘`´ʼ]/g,"'").normalize('NFD')
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const recipeStore='hg-recipes-v271', planStore='hg-plan-v271', shoppingStore='hg-shopping-v271', slotStore='hg-day-slots-v271', stockStore='hg-stock-v1', stockProductStore='hg-stock-products-v1', stockLocationStore='hg-stock-locations-v1';
 const shoppingAssignmentStore='hg-shopping-assignments-v251';
-const APP_VERSION='3.1.51';
+const APP_VERSION='3.1.52';
 const mealTransferStore='hg-meal-transfers-v272', weekStore='hg-current-week-v272';
 const weekSlotStore='hg-week-slots-v28', aisleOrderStore='hg-aisle-order-v28';
 const mealNoteStore='hg-meal-notes-v294', shoppingStoreMemory='hg-shopping-stores-v294', leftoverAckStore='hg-leftover-notice-acks-v2977';
@@ -81,7 +81,7 @@ async function init(){
   window.dispatchEvent(new Event('hg:storage-ready'));
   migrateLegacyWeekSlots();
   renderDaySlotChoices();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31051', {updateViaCache:'none'});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=31052', {updateViaCache:'none'});
   setStartupStatus('Chargement de vos recettes…');
   const stored=JSON.parse(hgGet(recipeStore)||'null');
   if(stored) recipes=stored; else recipes=await fetch(`recipes.json?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
@@ -4039,7 +4039,7 @@ document.getElementById('hgHomePrepManage')?.addEventListener('click',()=>{const
  el('pendingPhotoGroup').innerHTML='<option value="">Toutes les rubriques</option>'+groups.map(g=>`<option>${esc(g)}</option>`).join('');el('pendingPhotoGroup').onchange=draw;el('pendingPhotoSearch').oninput=draw;toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){scan();panel.scrollIntoView({block:'start'})}};el('pendingPhotoRefresh').onclick=scan;window.hgPhotoPendingRefresh=()=>{window.hgPhotoPendingOrigin=false;if(!panel.hidden)scan()};el('pendingPhotoCatalogBack').onclick=()=>switchView('more');
 })();
 
-// v3.1.51 — assaisonnements et harmonisation explicite.
+// v3.1.52 — assaisonnements et harmonisation explicite.
 function hgSeasoningMarkup(r){return r.salt||r.pepper?'<li>'+ (r.salt&&r.pepper?'Sel et Poivre':r.salt?'Sel':'Poivre')+'</li>':''}
 function hgMigrateSeasoning(){let changed=0;for(const r of recipes){const removed=[];for(let i=0;i<r.ingredients.length;i++){const [n,q,u,remark]=r.ingredients[i];if(remark)continue;const name=norm(n);if(!['sel','fleur de sel','poivre','poivre noir','sel et poivre'].includes(name))continue;const unit=norm(u);if(!((q==null||q===''||q===0||q==='0'||norm(q)==='selon gout')&&(!unit||['selon gout','au gout'].includes(unit)) || ['pincee','pincees','prise','prises'].includes(unit)))continue;if(['sel','fleur de sel','sel et poivre'].includes(name))r.salt=true;if(['poivre','poivre noir','sel et poivre'].includes(name))r.pepper=true;removed.push(i);changed++;}if(!removed.length)continue;const gone=new Set(removed);r.ingredients=r.ingredients.filter((_,i)=>!gone.has(i));r.ingredientCatalogIds=r.ingredientCatalogIds.filter((_,i)=>!gone.has(i));r.homeReplacements=(r.homeReplacements||[]).filter(x=>!gone.has(x.index));for(const x of r.homeReplacements)if(Number.isInteger(x.index))x.index-=removed.filter(i=>i<x.index).length;}return changed}
 function hgHarmonisation(){
@@ -4050,28 +4050,40 @@ function hgHarmonisation(){
  let rows=[],filtered=[],shown=[],selected=new Set(),mixed=new Set(),unitSets=new Map();
  function scan(){rows=[];unitSets=new Map();const maps=recipeCatalogNameMap();for(const r of recipes)for(const [i,a] of r.ingredients.entries()){if(!Array.isArray(a)||isIntertitleText(a[0]))continue;const id=String((r.ingredientCatalogIds||[])[i]||'');const hits=maps.byName.get(norm(a[0]))||[];const product=maps.byId.has(id)?id:hits.length===1?String(hits[0].id):'';const name=maps.byId.get(product)||a[0];const productKey=product?'id:'+product:'name:'+norm(name);const unit=String(a[2]||'').trim();rows.push({r,i,a,name,productKey,key:JSON.stringify([r.id,i])});if(unit){if(!unitSets.has(productKey))unitSets.set(productKey,new Set());unitSets.get(productKey).add(unit);}}mixed=new Set([...unitSets].filter(([k,v])=>v.size>1).map(([k])=>k));}
  const tests={mixed:x=>mixed.has(x.productKey)&&!missingU(x.a[2]),all:()=>true,q:x=>missingQ(x.a[1])&&!missingU(x.a[2]),u:x=>!missingQ(x.a[1])&&missingU(x.a[2]),both:x=>missingQ(x.a[1])&&missingU(x.a[2]),invalid:x=>!missingQ(x.a[1])&&!validQ(x.a[1]),remarks:x=>/[()]/.test(String(x.a[2]||'')),unknown:x=>!missingU(x.a[2])&&!/^(g|gr|kg|mg|ml|cl|dl|l|lt|u|pi[eè]ces?|cs|cc|c\. à soupe|c\. à café|pincées?|prises?|bouquets?|brins?|gousses?|feuilles?|bottes?|cubes?|boîtes?|sachets?|selon goût|au goût)$/i.test(String(x.a[2]).trim())};
- let activeGroups=new Set();
- const key=x=>group.value==='product'?x.productKey:group.value==='unit'?String(x.a[2]||''):String(x.a[0]||'');
- let scrollGroups=0,scrollRows=0;
- function rememberScroll(){scrollGroups=$('#hgHarmValue').scrollTop;scrollRows=list.scrollTop;}
+ let activeGroups=new Set(),secondGroups=new Set();
+ const second=$('#hgHarmSecond'), secondSearch=$('#hgHarmSecondSearch'), wrap=$('#hgHarmSecondWrap');
+ const cross=()=>['nameunit','unitname'].includes(group.value);
+ const unit=x=>String(x.a[2]||'').trim();
+ const key=x=>['product','nameunit'].includes(group.value)?x.productKey:['unit','unitname'].includes(group.value)?unit(x):String(x.a[0]||'');
+ const key2=x=>group.value==='nameunit'?unit(x):x.productKey;
+ const label1=(k,x)=>['product','nameunit'].includes(group.value)?x.name:k||'(vide)';
+ const label2=(k,x)=>group.value==='nameunit'?k||'(vide)':x.name;
+ let scrollGroups=0,scrollRows=0,scrollSecond=0;
+ function rememberScroll(){scrollGroups=$('#hgHarmValue').scrollTop;scrollRows=list.scrollTop;scrollSecond=second.scrollTop;}
+ function buckets(items,kf){const m=new Map();for(const x of items){const k=kf(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x);}return m;}
+ function drawGroups(el,items,kf,lf,active,change){el.replaceChildren();for(const [k,rr] of [...buckets(items,kf)].sort((a,b)=>lf(a[0],a[1][0]).localeCompare(lf(b[0],b[1][0]),'fr'))){const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.checked=active.has(k);cb.onchange=()=>{cb.checked?active.add(k):active.delete(k);change(rr,cb.checked);render();};label.append(cb,document.createTextNode(' '+lf(k,rr[0])+' ('+rr.length+')'));el.append(label);}}
  function render(preserve=true){
-  if(preserve)rememberScroll();else{scrollGroups=0;scrollRows=0;}
-  const t=norm(search.value);filtered=rows.filter(x=>tests[mode.value](x)&&(!t||norm([x.r.title,x.name,...x.a].join(' ')).includes(t)));
-  const groups=new Map();for(const x of filtered){const k=key(x);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);}
-  const g=$('#hgHarmValue');g.replaceChildren();
-  for(const [k,items] of [...groups].sort((a,b)=>(group.value==='product'?a[1][0].name:a[0]).localeCompare(group.value==='product'?b[1][0].name:b[0],'fr'))){const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.checked=activeGroups.has(k);cb.onchange=()=>{if(cb.checked){activeGroups.add(k);for(const x of items)selected.add(x.key);}else{activeGroups.delete(k);for(const x of items)selected.delete(x.key);}render();};label.append(cb,document.createTextNode(' '+(group.value==='product'?items[0].name+' — '+[...new Set(items.map(x=>String(x.a[2]||'(vide)')))].join(', '):(k||'(vide)'))+' ('+items.length+')'));g.append(label);}
-  shown=filtered.filter(x=>activeGroups.has(key(x)));count.textContent=filtered.length+' occurrences · '+shown.length+' affichées';
-  list.innerHTML=shown.map((x,j)=>`<div class="hg-harm-row"><input type="checkbox" data-harm-check="${j}" ${selected.has(x.key)?'checked':''}><div><strong>${esc(x.a[0])}</strong><br><small>${esc(x.r.title)}</small></div><span>${esc(x.a[1]??'')} ${esc(x.a[2]??'')}</span><button type="button" data-harm-open="${j}">Voir</button></div>`).join('');
+  if(preserve)rememberScroll();else{scrollGroups=scrollRows=scrollSecond=0;}
+  const t=norm(search.value),t2=norm(secondSearch.value);wrap.hidden=!cross();
+  filtered=rows.filter(x=>tests[mode.value](x)&&(!t||norm(cross()?label1(key(x),x):[x.r.title,x.name,...x.a].join(' ')).includes(t)));
+  const g=$('#hgHarmValue');drawGroups(g,filtered,key,label1,activeGroups,(rr,on)=>{if(!cross()){for(const x of rr)on?selected.add(x.key):selected.delete(x.key);}else{secondGroups.clear();selected.clear();}});
+  const primary=filtered.filter(x=>activeGroups.has(key(x)));
+  const secondary=primary.filter(x=>!t2||norm(label2(key2(x),x)).includes(t2));
+  if(cross())drawGroups(second,secondary,key2,label2,secondGroups,(rr,on)=>{for(const x of rr)on?selected.add(x.key):selected.delete(x.key);});
+  shown=cross()?secondary.filter(x=>secondGroups.has(key2(x))):primary;
+  const visible=new Set(shown.map(x=>x.key));selected=new Set([...selected].filter(k=>visible.has(k)));
+  count.textContent=filtered.length+' occurrences · '+shown.length+' affichées';
+  list.innerHTML=shown.map((x,j)=>`<div class="hg-harm-row"><input type="checkbox" data-harm-check="${j}" ${selected.has(x.key)?'checked':''}><div><strong>${esc(x.a[0])}</strong><br><small>${esc(x.r.title)}</small>${x.a[3]?'<br><small>'+esc(x.a[3])+'</small>':''}</div><span>${esc(x.a[1]??'')} ${esc(x.a[2]??'')}</span><button type="button" data-harm-open="${j}">Voir</button></div>`).join('');
   list.querySelectorAll('[data-harm-check]').forEach(b=>b.onchange=()=>{const k=shown[+b.dataset.harmCheck].key;b.checked?selected.add(k):selected.delete(k);status()});
-  list.querySelectorAll('[data-harm-open]').forEach(b=>b.onclick=()=>{const x=shown[+b.dataset.harmOpen];rememberScroll();const savedG=scrollGroups,savedR=scrollRows;d.close();showRecipe(x.r.id,'more');hgRecipeViewTab('ingredients');$('#backFromRecipe').addEventListener('click',()=>{scan();d.showModal();render(false);$('#hgHarmValue').scrollTop=savedG;list.scrollTop=savedR},{once:true})});status();
-  g.scrollTop=scrollGroups;list.scrollTop=scrollRows;
+  list.querySelectorAll('[data-harm-open]').forEach(b=>b.onclick=()=>{const x=shown[+b.dataset.harmOpen];rememberScroll();const sg=scrollGroups,sr=scrollRows,ss=scrollSecond;d.close();showRecipe(x.r.id,'more');hgRecipeViewTab('ingredients');$('#backFromRecipe').addEventListener('click',()=>{scan();d.showModal();render(false);g.scrollTop=sg;list.scrollTop=sr;second.scrollTop=ss},{once:true})});status();
+  g.scrollTop=scrollGroups;list.scrollTop=scrollRows;second.scrollTop=scrollSecond;
  }
  function status(){$('#hgHarmApply').textContent='Appliquer ('+selected.size+')';$('#hgHarmApply').disabled=!selected.size||READONLY;}
- function reset(){activeGroups.clear();selected.clear();render(false)} mode.onchange=()=>{if(mode.value==='mixed')group.value='product';reset()};group.onchange=search.oninput=reset;
+ function reset(){activeGroups.clear();secondGroups.clear();selected.clear();secondSearch.value='';render(false)} mode.onchange=()=>{if(mode.value==='mixed'&&!cross())group.value='product';reset()};group.onchange=search.oninput=reset;secondSearch.oninput=()=>{secondGroups.clear();selected.clear();render(false)};
  $('#hgHarmAll').onclick=()=>{for(const x of shown)selected.add(x.key);render()};$('#hgHarmNone').onclick=()=>{selected.clear();render()};
- const cq=$('#hgHarmClearQty'),cu=$('#hgHarmClearUnit'),qi=$('#hgHarmQty'),ui=$('#hgHarmUnit');
- function syncClear(){for(const [c,i] of [[cq,qi],[cu,ui]]){i.disabled=c.checked;i.placeholder=c.checked?'Sera effacée':'Inchangée';}}
- cq.onchange=cu.onchange=syncClear;syncClear();
- $('#hgHarmApply').onclick=()=>{const q=$('#hgHarmQty').value.trim(),u=$('#hgHarmUnit').value.trim();if(!q&&!u&&!cq.checked&&!cu.checked)return alert('Indique une quantité ou une unité, ou coche Effacer.');if(!cq.checked&&q&&!validQ(q))return alert('Quantité non valide.');const targets=shown.filter(x=>selected.has(x.key));if($('#hgHarmConvert').checked){if(!u||q||cq.checked||cu.checked)return alert('Pour convertir, indique uniquement la nouvelle unité.');const factors={mg:['m',.001],g:['m',1],kg:['m',1000],ml:['v',1],cl:['v',10],dl:['v',100],l:['v',1000]};const dest=factors[u];if(!dest||targets.some(x=>!validQ(x.a[1])||!factors[x.a[2]]||factors[x.a[2]][0]!==dest[0]))return alert('Conversion impossible : sélectionne uniquement des unités métriques compatibles.');if(!targets.length||!confirm('Convertir '+targets.length+' occurrence(s) en '+u+' ?'))return;for(const x of targets){x.a[1]=Number((parseNumber(x.a[1])*factors[x.a[2]][1]/dest[1]).toPrecision(12));x.a[2]=u;}}else{if(!targets.length||!confirm('Modifier '+targets.length+' occurrence(s) ?'))return;for(const x of targets){if(cq.checked)x.a[1]='';else if(q)x.a[1]=parseNumber(q);if(cu.checked)x.a[2]='';else if(u)x.a[2]=u;}}saveRecipes();renderPlan();invalidateShopping('Ingrédients modifiés : retransfère les repas concernés dans Courses.');selected.clear();activeGroups.clear();$('#hgHarmQty').value='';$('#hgHarmUnit').value='';cq.checked=cu.checked=false;syncClear();scan();render();};scan();d.showModal();render(false);
+ const cq=$('#hgHarmClearQty'),cu=$('#hgHarmClearUnit'),cr=$('#hgHarmClearRemark'),qi=$('#hgHarmQty'),ui=$('#hgHarmUnit'),ri=$('#hgHarmRemark');
+ function syncClear(){for(const [c,i] of [[cq,qi],[cu,ui],[cr,ri]]){i.disabled=c.checked;i.placeholder=c.checked?'Sera effacé':'Inchangé';}}
+ cq.onchange=cu.onchange=cr.onchange=syncClear;syncClear();
+ $('#hgHarmApply').onclick=()=>{const q=qi.value.trim(),u=ui.value.trim(),remark=ri.value.trim();if(!q&&!u&&!remark&&!cq.checked&&!cu.checked&&!cr.checked)return alert('Indique une modification ou coche Effacer.');if(!cq.checked&&q&&!validQ(q))return alert('Quantité non valide.');const targets=shown.filter(x=>selected.has(x.key));if(!targets.length||!confirm('Modifier '+targets.length+' occurrence(s) ?'))return;for(const x of targets){if(cq.checked)x.a[1]='';else if(q)x.a[1]=parseNumber(q);if(cu.checked)x.a[2]='';else if(u)x.a[2]=u;if(cr.checked)x.a[3]='';else if(remark)x.a[3]=remark;}saveRecipes();renderPlan();if(q||u||cq.checked||cu.checked)invalidateShopping('Ingrédients modifiés : retransfère les repas concernés dans Courses.');qi.value=ui.value=ri.value='';cq.checked=cu.checked=cr.checked=false;syncClear();scan();reset();};scan();d.showModal();render(false);
 }
 $('#hgHarmOpen').onclick=hgHarmonisation;
